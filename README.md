@@ -53,39 +53,41 @@ Open http://localhost:3000.
 
 ### With Docker (recommended for a home server)
 
-Works on any machine that runs Docker: a Linux box, Raspberry Pi 4/5 (64-bit), Synology, Unraid, TrueNAS or Portainer.
+Works on any machine that runs Docker: a Linux box, Raspberry Pi 4/5 (64-bit), Synology, Unraid,
+TrueNAS or Portainer. A ready-made image (`ghcr.io/hazarduz/layerly`, for amd64 and arm64) is
+published automatically by GitHub Actions, so nothing is built on your server.
+
+**Portainer:** go to *Stacks → Add stack → Web editor*, paste the contents of
+[`docker-compose.yml`](docker-compose.yml), and change the data folder line to a full path on your
+server, for example `/srv/layerly/data:/data`. Add any settings from `.env.example` under
+*Environment variables*, then click *Deploy the stack*. To update, open the stack and choose
+*Update the stack* with *Re-pull image* turned on.
+
+**Command line:**
 
 ```bash
-git clone https://github.com/hazarduz/layerly.git
-cd layerly
-cp .env.example .env     # optional: edit port, data folder, PUID/PGID
-docker compose up -d --build
+mkdir layerly && cd layerly
+curl -O https://raw.githubusercontent.com/hazarduz/layerly/HEAD/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/hazarduz/layerly/HEAD/.env.example   # optional: edit it
+docker compose up -d
 ```
 
 Open `http://<your-server-ip>:3000` and create the admin account straight away. Until you do,
 anyone who can reach the page could create it (or set `LAYERLY_ADMIN_USERNAME` and
 `LAYERLY_ADMIN_PASSWORD` to have it created on start-up). Then go to **Account → Invite friends**.
 
-Designs and uploads are kept in `./data` (or the
-`LAYERLY_DATA` folder you choose). Back up that folder.
+Designs, uploads and accounts are kept in `./data` (or the `LAYERLY_DATA` folder you choose).
+Back up that folder.
 
-To update: `git pull && docker compose up -d --build`
+To update: `docker compose pull && docker compose up -d`
+
+To build the image yourself instead of downloading it, clone the repository and run
+`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
 **Notes**
 - Set `PUID`/`PGID` to the user that should own the data folder (run `id` on the server).
   Common values: most Linux 1000/1000, Synology 1026/100, Unraid 99/100. The container fixes
   the folder's ownership at start-up and then runs as that user, not as root.
-- **Portainer:** go to *Stacks → Add stack → Repository* (not *Web editor*: pasted YAML has
-  no code to build the image from). Fill in:
-  - Repository URL: `https://github.com/hazarduz/layerly`
-  - Repository reference: leave empty to use the default branch, or enter a branch such as `refs/heads/main`
-  - Compose path: `docker-compose.yml`
-  - Authentication: only needed if the repository is private. Use your GitHub username and a
-    [personal access token](https://github.com/settings/tokens) with read access to the repository.
-  - Environment variables: the ones from `.env.example` you want to change.
-
-  Portainer builds the image on your server the first time, which takes a few minutes. To update, open
-  the stack and choose *Pull and redeploy*.
 - The container has a health check (`/healthz`), and logs are capped at 30 MB.
 
 ### Settings
