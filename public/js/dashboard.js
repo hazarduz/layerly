@@ -9,6 +9,7 @@
 
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+    if (r.status === 401) { location.href = '/login'; throw new Error('Please log in'); }
     if (!r.ok) throw new Error(`Request failed: ${r.status}`);
     return r.json();
   }
@@ -69,6 +70,29 @@
     };
     document.body.appendChild(m);
   };
+  // ---- user menu ----
+  api('/api/auth/state').then(({ user }) => {
+    if (!user) return;
+    const btn = $('#userBtn');
+    btn.textContent = user.username[0].toUpperCase();
+    btn.title = user.username;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      closeMenus();
+      const m = document.createElement('div');
+      m.className = 'menu';
+      m.style.cssText = 'position:fixed;right:32px;top:60px';
+      m.innerHTML = `<div style="padding:8px 10px;font-size:13px;color:#6b6f80">Signed in as <b style="color:#1b1d26">${esc(user.username)}</b></div>
+        <button data-a="account">${user.role === 'admin' ? 'Account &amp; invite friends' : 'Account'}</button><button data-a="logout">Log out</button>`;
+      m.onclick = async (ev) => {
+        const a = ev.target.dataset.a;
+        if (a === 'account') location.href = '/account';
+        if (a === 'logout') { await api('/api/auth/logout', { method: 'POST' }); location.href = '/login'; }
+      };
+      document.body.appendChild(m);
+    };
+  });
+
   function closeMenus() { document.querySelectorAll('.menu').forEach((m) => m.remove()); }
   document.addEventListener('click', closeMenus);
 

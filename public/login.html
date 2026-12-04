@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — Layerly</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c3aed'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'>L</text></svg>">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="logo" style="justify-content:center;margin-bottom:18px"><span class="logo-mark">L</span>Layerly</div>
+    <h1 id="title">Log in</h1>
+    <p class="auth-sub" id="subtitle"></p>
+    <form id="form" autocomplete="on" hidden>
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username" required autocapitalize="off" spellcheck="false">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" required>
+      <div id="confirmWrap" hidden>
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" autocomplete="new-password">
+      </div>
+      <p class="auth-hint" id="hint"></p>
+      <p class="auth-error" id="error" role="alert"></p>
+      <button class="btn primary block" id="submit" type="submit"></button>
+    </form>
+    <p class="auth-sub" id="footer"></p>
+  </main>
+  <script src="/js/login.js"></script>
+</body>
+</html>

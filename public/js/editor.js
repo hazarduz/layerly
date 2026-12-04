@@ -55,6 +55,14 @@
   // ------------------------------------------------------------------ api
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }, ...opts });
+    if (r.status === 401) {
+      if (!design) { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; }
+      else if (Date.now() - (api.lastWarn || 0) > 30000) {
+        api.lastWarn = Date.now();
+        toast('You have been logged out. Log in again in another tab — your changes here will then save.', 6000);
+      }
+      throw new Error('Please log in');
+    }
     if (!r.ok) throw new Error(`Request failed (${r.status})`);
     return r.json();
   }

@@ -4,16 +4,18 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
+const { readJSON, writeJSON, newId, isId } = require('./lib/store');
+const { createAuth } = require('./lib/auth');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
-const PASSWORD = process.env.LAYERLY_PASSWORD || '';
+const TRUST_PROXY = process.env.TRUST_PROXY || '';
 
 const DESIGNS_DIR = path.join(DATA_DIR, 'designs');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
-const BRAND_FILE = path.join(DATA_DIR, 'brand.json');
-for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR]) fs.mkdirSync(d, { recursive: true });
+const BRAND_DIR = path.join(DATA_DIR, 'brand');
+const LEGACY_BRAND_FILE = path.join(DATA_DIR, 'brand.json');
+for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR, BRAND_DIR]) fs.mkdirSync(d, { recursive: true });
 
 // When started as root (e.g. in Docker) with PUID/PGID set, give the data folder to that
 // user and drop root privileges, so a bind-mounted folder is always writable.
@@ -39,43 +41,72 @@ app.disable('x-powered-by');
 // Health check for Docker / uptime monitors (no auth, no data).
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
-// Optional single-user password protection (HTTP Basic auth).
-if (PASSWORD) {
-  app.use((req, res, next) => {
-    const header = req.headers.authorization || '';
-    const [scheme, encoded] = header.split(' ');
-    if (scheme === 'Basic' && encoded) {
-      const pass = Buffer.from(encoded, 'base64').toString().split(':').slice(1).join(':');
-      const a = Buffer.from(pass);
-      const b = Buffer.from(PASSWORD);
-      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-    }
-    res.set('WWW-Authenticate', 'Basic realm="Layerly"');
-    res.status(401).send('Authentication required');
-  });
+if (TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? parseInt(TRUST_PROXY, 10) : TRUST_PROXY);
+if (process.env.LAYERLY_PASSWORD) {
+  console.warn('LAYERLY_PASSWORD is no longer used: Layerly now has user accounts. Remove it from your settings.');
 }
 
 app.use(express.json({ limit: '50mb' }));
 
-const isId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
-const newId = () => crypto.randomBytes(9).toString('base64url');
 const designPath = (id) => path.join(DESIGNS_DIR, `${id}.json`);
+const uploadsIndex = path.join(DATA_DIR, 'uploads.json');
+const brandPath = (userId) => path.join(BRAND_DIR, `${userId}.json`);
+const allDesigns = () => fs.readdirSync(DESIGNS_DIR)
+  .filter((f) => f.endsWith('.json'))
+  .map((f) => readJSON(path.join(DESIGNS_DIR, f), null))
+  .filter(Boolean);
 
-function readJSON(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+// ---------- Accounts ----------
+const auth = createAuth(DATA_DIR);
+
+// Data created before accounts existed belongs to the first admin.
+function adoptOrphans(user) {
+  let n = 0;
+  for (const d of allDesigns()) {
+    if (!d.ownerId) { d.ownerId = user.id; writeJSON(designPath(d.id), d); n++; }
+  }
+  const index = readJSON(uploadsIndex, []);
+  if (index.some((u) => !u.ownerId)) writeJSON(uploadsIndex, index.map((u) => (u.ownerId ? u : { ...u, ownerId: user.id })));
+  if (fs.existsSync(LEGACY_BRAND_FILE) && !fs.existsSync(brandPath(user.id))) fs.renameSync(LEGACY_BRAND_FILE, brandPath(user.id));
+  if (n) console.log(`Moved ${n} existing design(s) to ${user.username}`);
 }
-function writeJSON(file, data) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data));
-  fs.renameSync(tmp, file);
+auth.setHooks({
+  onFirstAdmin: adoptOrphans,
+  onUserDeleted(user) {
+    for (const d of allDesigns()) if (d.ownerId === user.id) fs.rmSync(designPath(d.id), { force: true });
+    const index = readJSON(uploadsIndex, []);
+    for (const u of index) if (u.ownerId === user.id) fs.rmSync(path.join(UPLOADS_DIR, path.basename(u.file)), { force: true });
+    writeJSON(uploadsIndex, index.filter((u) => u.ownerId !== user.id));
+    fs.rmSync(brandPath(user.id), { force: true });
+  },
+  countDesigns() {
+    const c = {};
+    for (const d of allDesigns()) c[d.ownerId] = (c[d.ownerId] || 0) + 1;
+    return c;
+  },
+});
+if (auth.firstAdmin()) adoptOrphans(auth.firstAdmin());
+
+app.use(auth.sessionMiddleware);
+app.use(auth.sameOrigin);
+auth.routes(app);
+
+// Everything under /api below needs a logged-in user.
+app.use('/api', auth.requireUser);
+app.use('/uploads', auth.requireUser);
+
+// Loads a design the current user owns, or answers 404.
+function ownDesign(req, res) {
+  if (!isId(req.params.id)) { res.status(400).end(); return null; }
+  const d = readJSON(designPath(req.params.id), null);
+  if (!d || d.ownerId !== req.user.id) { res.status(404).json({ error: 'Not found' }); return null; }
+  return d;
 }
 
 // ---------- Designs ----------
 app.get('/api/designs', (req, res) => {
-  const list = fs.readdirSync(DESIGNS_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => readJSON(path.join(DESIGNS_DIR, f), null))
-    .filter(Boolean)
+  const list = allDesigns()
+    .filter((d) => d.ownerId === req.user.id)
     .map(({ id, name, width, height, thumbnail, updatedAt, createdAt, pages }) => ({
       id, name, width, height, thumbnail, updatedAt, createdAt, pageCount: (pages || []).length,
     }))
@@ -88,6 +119,7 @@ app.post('/api/designs', (req, res) => {
   const now = Date.now();
   const design = {
     id: newId(),
+    ownerId: req.user.id,
     name: String(name || 'Untitled design').slice(0, 200),
     width: Math.max(1, Math.min(10000, Number(width) || 1080)),
     height: Math.max(1, Math.min(10000, Number(height) || 1080)),
@@ -101,16 +133,13 @@ app.post('/api/designs', (req, res) => {
 });
 
 app.get('/api/designs/:id', (req, res) => {
-  if (!isId(req.params.id)) return res.status(400).end();
-  const d = readJSON(designPath(req.params.id), null);
-  if (!d) return res.status(404).json({ error: 'Not found' });
-  res.json(d);
+  const d = ownDesign(req, res);
+  if (d) res.json(d);
 });
 
 app.put('/api/designs/:id', (req, res) => {
-  if (!isId(req.params.id)) return res.status(400).end();
-  const existing = readJSON(designPath(req.params.id), null);
-  if (!existing) return res.status(404).json({ error: 'Not found' });
+  const existing = ownDesign(req, res);
+  if (!existing) return;
   const b = req.body || {};
   const updated = {
     ...existing,
@@ -126,9 +155,8 @@ app.put('/api/designs/:id', (req, res) => {
 });
 
 app.post('/api/designs/:id/duplicate', (req, res) => {
-  if (!isId(req.params.id)) return res.status(400).end();
-  const d = readJSON(designPath(req.params.id), null);
-  if (!d) return res.status(404).json({ error: 'Not found' });
+  const d = ownDesign(req, res);
+  if (!d) return;
   const now = Date.now();
   const copy = { ...d, id: newId(), name: `${d.name} (copy)`, createdAt: now, updatedAt: now };
   writeJSON(designPath(copy.id), copy);
@@ -136,7 +164,7 @@ app.post('/api/designs/:id/duplicate', (req, res) => {
 });
 
 app.delete('/api/designs/:id', (req, res) => {
-  if (!isId(req.params.id)) return res.status(400).end();
+  if (!ownDesign(req, res)) return;
   fs.rmSync(designPath(req.params.id), { force: true });
   res.json({ ok: true });
 });
@@ -168,14 +196,13 @@ const upload = multer({
   },
 });
 
-const uploadsIndex = path.join(DATA_DIR, 'uploads.json');
-
-app.get('/api/uploads', (req, res) => res.json(readJSON(uploadsIndex, [])));
+app.get('/api/uploads', (req, res) => res.json(readJSON(uploadsIndex, []).filter((u) => u.ownerId === req.user.id)));
 
 app.post('/api/uploads', upload.array('files', 20), (req, res) => {
   const index = readJSON(uploadsIndex, []);
   const added = (req.files || []).map((f) => ({
     id: path.parse(f.filename).name,
+    ownerId: req.user.id,
     file: f.filename,
     url: `/uploads/${f.filename}`,
     name: f.originalname.slice(0, 200),
@@ -190,21 +217,22 @@ app.post('/api/uploads', upload.array('files', 20), (req, res) => {
 app.delete('/api/uploads/:id', (req, res) => {
   if (!isId(req.params.id)) return res.status(400).end();
   const index = readJSON(uploadsIndex, []);
-  const item = index.find((u) => u.id === req.params.id);
-  if (item) fs.rmSync(path.join(UPLOADS_DIR, path.basename(item.file)), { force: true });
-  writeJSON(uploadsIndex, index.filter((u) => u.id !== req.params.id));
+  const item = index.find((u) => u.id === req.params.id && u.ownerId === req.user.id);
+  if (!item) return res.status(404).json({ error: 'Not found' });
+  fs.rmSync(path.join(UPLOADS_DIR, path.basename(item.file)), { force: true });
+  writeJSON(uploadsIndex, index.filter((u) => u.id !== item.id));
   res.json({ ok: true });
 });
 
 // ---------- Brand kit ----------
-app.get('/api/brand', (req, res) => res.json(readJSON(BRAND_FILE, { colors: [], fonts: [] })));
+app.get('/api/brand', (req, res) => res.json(readJSON(brandPath(req.user.id), { colors: [], fonts: [] })));
 app.put('/api/brand', (req, res) => {
   const b = req.body || {};
   const brand = {
     colors: (Array.isArray(b.colors) ? b.colors : []).filter((c) => /^#[0-9a-fA-F]{3,8}$/.test(c)).slice(0, 50),
     fonts: (Array.isArray(b.fonts) ? b.fonts : []).map(String).slice(0, 20),
   };
-  writeJSON(BRAND_FILE, brand);
+  writeJSON(brandPath(req.user.id), brand);
   res.json(brand);
 });
 
@@ -277,15 +305,27 @@ app.use('/vendor/fabric.min.js', (req, res) => res.sendFile(require.resolve('fab
 app.use('/vendor/jspdf.umd.min.js', (req, res) => res.sendFile(require.resolve('jspdf/dist/jspdf.umd.min.js')));
 app.use('/vendor/jszip.min.js', (req, res) => res.sendFile(require.resolve('jszip/dist/jszip.min.js')));
 app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
-app.use(express.static(path.join(__dirname, 'public')));
-app.get('/editor/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'editor.html')));
+const page = (name) => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
+app.get('/', auth.requirePage, page('index.html'));
+app.get('/editor/:id', auth.requirePage, page('editor.html'));
+app.get('/account', auth.requirePage, page('account.html'));
+app.get('/login', (req, res, next) => (req.user ? res.redirect('/') : next()), page('login.html'));
+app.get('/invite/:code', page('login.html'));
+app.get(['/index.html', '/editor.html', '/account.html', '/login.html'], (req, res) => res.redirect('/'));
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: err.message || 'Server error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Layerly running at http://localhost:${PORT}`);
-  console.log(`Data directory: ${DATA_DIR}${PASSWORD ? ' (password protected)' : ''}`);
-});
+(async () => {
+  const admin = await auth.bootstrapAdmin(process.env.LAYERLY_ADMIN_USERNAME, process.env.LAYERLY_ADMIN_PASSWORD)
+    .catch((e) => { console.error(`Could not create admin from LAYERLY_ADMIN_USERNAME/PASSWORD: ${e.message}`); return null; });
+  if (admin) console.log(`Created admin account "${admin.username}"`);
+  app.listen(PORT, () => {
+    console.log(`Layerly running at http://localhost:${PORT}`);
+    console.log(`Data directory: ${DATA_DIR}`);
+    if (!auth.hasUsers()) console.log('No accounts yet: open the app in your browser to create the admin account.');
+  });
+})();

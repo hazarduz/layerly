@@ -24,8 +24,13 @@ services:
       # Synology is often 1026:100, Unraid 99:100, most Linux machines 1000:1000.
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
-      # Recommended if anyone else on your network can reach it (any username works).
-      - LAYERLY_PASSWORD=${LAYERLY_PASSWORD:-}
+      # Optional: create the admin account automatically on first start.
+      # Otherwise the first person to open Layerly is asked to create it.
+      - LAYERLY_ADMIN_USERNAME=${LAYERLY_ADMIN_USERNAME:-}
+      - LAYERLY_ADMIN_PASSWORD=${LAYERLY_ADMIN_PASSWORD:-}
+      # Set to 1 when Layerly is behind a reverse proxy (Caddy, nginx, Traefik,
+      # Cloudflare Tunnel) so login limits and secure cookies work properly.
+      - TRUST_PROXY=${TRUST_PROXY:-}
       # Optional: free stock photo search — get a key at https://unsplash.com/developers
       - UNSPLASH_ACCESS_KEY=${UNSPLASH_ACCESS_KEY:-}
     logging:

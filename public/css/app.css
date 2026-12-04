@@ -25,6 +25,7 @@ a { color: var(--accent); }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: 1px solid var(--border); background: var(--panel); border-radius: 8px;
   padding: 7px 12px; font-size: 14px; white-space: nowrap; transition: background .12s, border-color .12s;
+  text-decoration: none;
 }
 .btn:hover { background: #f6f6fa; border-color: #d2d5e2; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -195,3 +196,35 @@ body.editor { display: grid; grid-template-rows: 54px 1fr; height: 100vh; overfl
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 64px 260px 1fr 240px; }
 }
+
+/* ---------------- Login / account ---------------- */
+body.auth-page { display: grid; place-items: center; min-height: 100vh; padding: 20px; background: linear-gradient(120deg, #7c3aed 0%, #4f46e5 45%, #06b6d4 100%); }
+.auth-card { background: #fff; border-radius: 16px; padding: 32px; width: min(400px, 100%); box-shadow: 0 20px 60px rgba(15, 16, 40, .25); }
+.auth-card h1 { font-size: 22px; margin: 0 0 6px; text-align: center; }
+.auth-sub { color: var(--muted); font-size: 14px; text-align: center; line-height: 1.5; margin: 0 0 18px; }
+.auth-card label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 5px; }
+.auth-card input { width: 100%; padding: 10px 12px; font-size: 15px; }
+.auth-card .btn.primary { margin-top: 18px; padding: 11px; font-size: 15px; }
+.auth-hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; line-height: 1.4; }
+.auth-error { color: var(--danger); font-size: 14px; margin: 10px 0 0; min-height: 1em; }
+.auth-error:empty { display: none; }
+.user-chip { display: flex; align-items: center; gap: 8px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; border: none; }
+.account-wrap { max-width: 860px; margin: 28px auto; padding: 0 24px; }
+.panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin-bottom: 20px; }
+.panel h2 { font-size: 17px; margin: 0 0 4px; }
+.panel .desc { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.form-row > div { flex: 1; min-width: 160px; }
+.form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.form-row input, .form-row select { width: 100%; }
+table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.list th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+table.list td { padding: 9px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+table.list tr:last-child td { border-bottom: none; }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f1f2f6; color: var(--muted); }
+.badge.admin { background: var(--accent-soft); color: var(--accent); }
+.msg { font-size: 13px; margin-top: 10px; }
+.msg.ok { color: #15803d; }
+.msg.err { color: var(--danger); }
+.invite-link { font-family: ui-monospace, monospace; font-size: 12px; background: #f6f6fa; padding: 6px 8px; border-radius: 6px; word-break: break-all; }

@@ -30,9 +30,15 @@ business cards and more in the browser. Everything stays on your own server.
 - Present mode: full-screen slideshow
 - Autosave
 
+**Accounts**
+- Several people can use one Layerly. Each person has their own private designs, uploads and brand kit
+- The first person to open Layerly creates the admin account
+- Admins invite friends with one-time links (which expire after 1, 7 or 30 days), or add accounts directly. They can also reset passwords, make someone an admin, or delete accounts
+- Everyone can change their own password. This logs out their other devices
+- Passwords are stored hashed (scrypt). Logins last 30 days. After 10 wrong passwords, logins from that address are paused for 15 minutes. Requests sent from other websites are blocked
+
 **Optional**
 - Stock photos: set `UNSPLASH_ACCESS_KEY` to search millions of free Unsplash photos from the Photos tab
-- Password: set `LAYERLY_PASSWORD` to protect the whole app with HTTP Basic auth
 
 ## Run it
 
@@ -52,11 +58,15 @@ Works on any machine that runs Docker: a Linux box, Raspberry Pi 4/5 (64-bit), S
 ```bash
 git clone https://github.com/hazarduz/layerly.git
 cd layerly
-cp .env.example .env     # optional: edit port, password, data folder, PUID/PGID
+cp .env.example .env     # optional: edit port, data folder, PUID/PGID
 docker compose up -d --build
 ```
 
-Open `http://<your-server-ip>:3000`. Designs and uploads are kept in `./data` (or the
+Open `http://<your-server-ip>:3000` and create the admin account straight away. Until you do,
+anyone who can reach the page could create it (or set `LAYERLY_ADMIN_USERNAME` and
+`LAYERLY_ADMIN_PASSWORD` to have it created on start-up). Then go to **Account → Invite friends**.
+
+Designs and uploads are kept in `./data` (or the
 `LAYERLY_DATA` folder you choose). Back up that folder.
 
 To update: `git pull && docker compose up -d --build`
@@ -75,21 +85,37 @@ To update: `git pull && docker compose up -d --build`
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
 | `DATA_DIR` | `./data` | Where designs, uploads and the brand kit are stored |
-| `LAYERLY_PASSWORD` | *(empty)* | When set, asks for this password (any username) |
+| `LAYERLY_ADMIN_USERNAME` / `LAYERLY_ADMIN_PASSWORD` | *(empty)* | Creates the admin account on first start, if there are no accounts yet |
+| `TRUST_PROXY` | *(empty)* | Set to `1` behind a reverse proxy, so login limits see real addresses and cookies are marked secure on HTTPS |
 | `PUID` / `PGID` | `1000` / `1000` | Docker only: user and group that own the data folder |
 | `LAYERLY_PORT` / `LAYERLY_DATA` | `3000` / `./data` | Docker Compose only: port and folder on your server |
 | `UNSPLASH_ACCESS_KEY` | *(empty)* | Turns on stock photo search |
 
-If the app can be reached from the internet, put it behind HTTPS (for example with Caddy or nginx)
-and set `LAYERLY_PASSWORD`.
+If friends reach it over the internet, put it behind HTTPS (for example Caddy, nginx or a
+Cloudflare Tunnel) and set `TRUST_PROXY=1`. Without HTTPS, passwords travel unencrypted.
+
+**Upgrading from a version without accounts:** your existing designs, uploads and brand kit
+move to the admin account when you create it. `LAYERLY_PASSWORD` is no longer used.
+
+**Forgot a password?** An admin can reset anyone's password under **Account**. If the admin
+forgot theirs, run this on the server, then restart Layerly:
+
+```bash
+docker exec layerly node scripts/reset-password.js <username> <new-password>
+```
+
+Without Docker, run `node scripts/reset-password.js <username> <new-password>`.
 
 ## How it works
 
-- **Backend:** `server.js`, a small Express app. Designs are stored as JSON files in `data/designs/`, uploads in `data/uploads/`. There is no database to set up.
+- **Backend:** `server.js`, a small Express app. Designs are stored as JSON files in `data/designs/`, uploads in `data/uploads/`, accounts in `data/users.json`. There is no database to set up.
 - **Frontend:** plain JavaScript with [Fabric.js](http://fabricjs.com/) 5 for the canvas, jsPDF for PDF export, JSZip for multi-page downloads and qrcode-generator for QR codes. All libraries and fonts are served from your own server.
 
 ```
 server.js            API + static hosting
+lib/auth.js          accounts, sessions, invites
+public/login.html    log in / first-run setup / invite sign-up
+public/account.html  password change, people and invites (admins)
 public/index.html    dashboard
 public/editor.html   editor
 public/js/editor.js  editor logic
@@ -102,7 +128,7 @@ public/css/app.css   styles
 
 Canva is built by thousands of engineers. These are **not** in Layerly:
 
-- Real-time collaboration, comments, sharing links and team accounts (it is a single-user app)
+- Sharing designs between accounts, real-time collaboration and comments (each account's designs are private)
 - AI tools (Magic Write, background remover, Magic Edit, text-to-image)
 - Video editing, animations and audio
 - Canva's library of stock graphics, videos and premium templates
