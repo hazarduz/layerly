@@ -78,9 +78,9 @@ To update: `git pull && docker compose up -d --build`
 - **Portainer:** go to *Stacks → Add stack → Repository* (not *Web editor*: pasted YAML has
   no code to build the image from). Fill in:
   - Repository URL: `https://github.com/hazarduz/layerly`
-  - Repository reference: `refs/heads/main` (or the branch you use)
+  - Repository reference: leave empty to use the default branch, or enter a branch such as `refs/heads/main`
   - Compose path: `docker-compose.yml`
-  - Authentication: turn on if the repository is private. Use your GitHub username and a
+  - Authentication: only needed if the repository is private. Use your GitHub username and a
     [personal access token](https://github.com/settings/tokens) with read access to the repository.
   - Environment variables: the ones from `.env.example` you want to change.
 
