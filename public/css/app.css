@@ -52,8 +52,10 @@ input[type=color]::-webkit-color-swatch { border-radius: 5px; border: none; }
   display: flex; align-items: center; justify-content: space-between; padding: 14px 32px;
   background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5;
 }
-.logo { font-weight: 800; font-size: 22px; letter-spacing: -.5px; display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
-.logo-mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; color: #fff; font-size: 16px; }
+.logo { font-family: Nunito, Inter, system-ui, sans-serif; font-weight: 800; font-size: 25px; letter-spacing: -.3px; display: flex; align-items: center; gap: 9px; color: var(--text); text-decoration: none; }
+.logo-mark { width: 34px; height: 34px; display: block; }
+.home-btn { gap: 8px; }
+.home-btn img { display: block; }
 .hero {
   margin: 28px 32px; border-radius: 18px; padding: 44px 32px; text-align: center; color: #fff;
   background: linear-gradient(120deg, #7c3aed 0%, #4f46e5 45%, #06b6d4 100%);

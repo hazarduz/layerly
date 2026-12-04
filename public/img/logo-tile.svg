@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Layerly">
+  <rect width="64" height="64" rx="14" fill="#ffffff"/>
+  <g style="isolation:isolate" transform="translate(9 9) scale(0.72)">
+    <circle cx="23" cy="24" r="17" fill="#7c3aed"/>
+    <circle cx="41" cy="24" r="17" fill="#06b6d4" style="mix-blend-mode:multiply"/>
+    <circle cx="32" cy="40" r="17" fill="#f472b6" style="mix-blend-mode:multiply"/>
+  </g>
+</svg>

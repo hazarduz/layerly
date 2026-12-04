@@ -1,3 +1,5 @@
+<img src="public/img/logo.svg" alt="" width="72">
+
 # Layerly
 
 A self-hosted, Canva-style design editor. Make social posts, presentations, posters, flyers,
