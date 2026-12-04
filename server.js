@@ -78,6 +78,9 @@ auth.setHooks({
     for (const u of index) if (u.ownerId === user.id) fs.rmSync(path.join(UPLOADS_DIR, path.basename(u.file)), { force: true });
     writeJSON(uploadsIndex, index.filter((u) => u.ownerId !== user.id));
     fs.rmSync(brandPath(user.id), { force: true });
+    for (const d of allDesigns()) {
+      if (d.shares && d.shares[user.id]) { delete d.shares[user.id]; writeJSON(designPath(d.id), d); }
+    }
   },
   countDesigns() {
     const c = {};
@@ -95,21 +98,67 @@ auth.routes(app);
 app.use('/api', auth.requireUser);
 app.use('/uploads', auth.requireUser);
 
-// Loads a design the current user owns, or answers 404.
-function ownDesign(req, res) {
+// ---------- Designs & sharing ----------
+// A design has an owner and optional shares: { <userId>: 'view' | 'edit' }.
+const ROLES = ['view', 'edit'];
+function accessOf(d, user) {
+  if (!d || !user) return null;
+  if (d.ownerId === user.id) return 'owner';
+  const r = d.shares && d.shares[user.id];
+  return ROLES.includes(r) ? r : null;
+}
+const canEdit = (role) => role === 'owner' || role === 'edit';
+const userName = (id) => (auth.userById(id) || {}).username || 'Someone';
+
+// Loads a design the current user may open (optionally needing a role), or answers 404/403.
+function loadDesign(req, res, need = 'view') {
   if (!isId(req.params.id)) { res.status(400).end(); return null; }
   const d = readJSON(designPath(req.params.id), null);
-  if (!d || d.ownerId !== req.user.id) { res.status(404).json({ error: 'Not found' }); return null; }
-  return d;
+  const role = accessOf(d, req.user);
+  if (!role) { res.status(404).json({ error: 'Not found' }); return null; }
+  if (need === 'edit' && !canEdit(role)) { res.status(403).json({ error: 'You can only view this design.' }); return null; }
+  if (need === 'owner' && role !== 'owner') { res.status(403).json({ error: 'Only the owner can do this.' }); return null; }
+  return { d, role };
 }
 
-// ---------- Designs ----------
+function summary(d, user) {
+  const role = accessOf(d, user);
+  return {
+    id: d.id, name: d.name, width: d.width, height: d.height, thumbnail: d.thumbnail,
+    updatedAt: d.updatedAt, createdAt: d.createdAt, pageCount: (d.pages || []).length,
+    role, owner: { id: d.ownerId, username: userName(d.ownerId) },
+    updatedBy: d.updatedBy ? userName(d.updatedBy) : null,
+    shares: role === 'owner' ? Object.entries(d.shares || {}).map(([userId, r]) => ({ userId, username: userName(userId), role: r })) : undefined,
+  };
+}
+
+// Fonts the owner uploaded, so everyone who opens a shared design sees the right type.
+function ownerFonts(ownerId) {
+  return readJSON(uploadsIndex, [])
+    .filter((u) => u.ownerId === ownerId && u.kind === 'font')
+    .map((u) => ({ family: u.family || fontFamilyFromName(u.name), url: u.url }));
+}
+function fontFamilyFromName(n) {
+  return String(n).replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, ' ').trim() || 'Custom Font';
+}
+
+// Other people on this Layerly (for the share menus).
+app.get('/api/users', (req, res) => {
+  res.json(auth.listUsers().filter((u) => u.id !== req.user.id).map(({ id, username }) => ({ id, username }))
+    .sort((a, b) => a.username.localeCompare(b.username)));
+});
+
+// ?scope=mine (default) | shared | all
 app.get('/api/designs', (req, res) => {
+  const scope = req.query.scope || 'mine';
   const list = allDesigns()
-    .filter((d) => d.ownerId === req.user.id)
-    .map(({ id, name, width, height, thumbnail, updatedAt, createdAt, pages }) => ({
-      id, name, width, height, thumbnail, updatedAt, createdAt, pageCount: (pages || []).length,
-    }))
+    .filter((d) => {
+      const role = accessOf(d, req.user);
+      if (scope === 'mine') return role === 'owner';
+      if (scope === 'shared') return role === 'view' || role === 'edit';
+      return !!role;
+    })
+    .map((d) => summary(d, req.user))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   res.json(list);
 });
@@ -125,22 +174,31 @@ app.post('/api/designs', (req, res) => {
     height: Math.max(1, Math.min(10000, Number(height) || 1080)),
     pages: Array.isArray(pages) && pages.length ? pages : [null],
     thumbnail: null,
+    shares: {},
     createdAt: now,
     updatedAt: now,
+    updatedBy: req.user.id,
   };
   writeJSON(designPath(design.id), design);
   res.status(201).json(design);
 });
 
 app.get('/api/designs/:id', (req, res) => {
-  const d = ownDesign(req, res);
-  if (d) res.json(d);
+  const r = loadDesign(req, res);
+  if (!r) return;
+  const { shares, ...rest } = r.d;
+  res.json({ ...rest, ...summary(r.d, req.user), pages: r.d.pages, customFonts: ownerFonts(r.d.ownerId) });
 });
 
 app.put('/api/designs/:id', (req, res) => {
-  const existing = ownDesign(req, res);
-  if (!existing) return;
+  const r = loadDesign(req, res, 'edit');
+  if (!r) return;
+  const existing = r.d;
   const b = req.body || {};
+  // Someone else saved since this editor loaded the design: don't silently overwrite their work.
+  if (b.baseUpdatedAt !== undefined && !b.force && existing.updatedAt !== b.baseUpdatedAt && existing.updatedBy !== req.user.id) {
+    return res.status(409).json({ error: 'conflict', updatedAt: existing.updatedAt, updatedBy: userName(existing.updatedBy) });
+  }
   const updated = {
     ...existing,
     name: b.name !== undefined ? String(b.name).slice(0, 200) : existing.name,
@@ -149,22 +207,54 @@ app.put('/api/designs/:id', (req, res) => {
     pages: Array.isArray(b.pages) ? b.pages : existing.pages,
     thumbnail: b.thumbnail !== undefined ? b.thumbnail : existing.thumbnail,
     updatedAt: Date.now(),
+    updatedBy: req.user.id,
   };
   writeJSON(designPath(updated.id), updated);
   res.json({ ok: true, updatedAt: updated.updatedAt });
 });
 
+// Owner sets who else can view or edit: { shares: { <userId>: 'view' | 'edit' | null } }
+app.put('/api/designs/:id/shares', (req, res) => {
+  const r = loadDesign(req, res, 'owner');
+  if (!r) return;
+  const incoming = (req.body || {}).shares;
+  if (!incoming || typeof incoming !== 'object') return res.status(400).json({ error: 'shares must be an object' });
+  // Merges: { userId: 'view' | 'edit' } sets access, { userId: null } removes it, people not listed keep theirs.
+  const next = { ...(r.d.shares || {}) };
+  for (const [userId, role] of Object.entries(incoming)) {
+    if (userId === req.user.id || !auth.userById(userId)) continue;
+    if (ROLES.includes(role)) next[userId] = role;
+    else delete next[userId];
+  }
+  r.d.shares = next;
+  writeJSON(designPath(r.d.id), r.d);
+  res.json(summary(r.d, req.user));
+});
+
+// A person a design was shared with can take it off their own list.
+app.delete('/api/designs/:id/shares/me', (req, res) => {
+  const r = loadDesign(req, res);
+  if (!r) return;
+  if (r.role === 'owner') return res.status(400).json({ error: 'You own this design.' });
+  delete r.d.shares[req.user.id];
+  writeJSON(designPath(r.d.id), r.d);
+  res.json({ ok: true });
+});
+
+// Anyone who can open a design can make their own copy of it.
 app.post('/api/designs/:id/duplicate', (req, res) => {
-  const d = ownDesign(req, res);
-  if (!d) return;
+  const r = loadDesign(req, res);
+  if (!r) return;
   const now = Date.now();
-  const copy = { ...d, id: newId(), name: `${d.name} (copy)`, createdAt: now, updatedAt: now };
+  const d = r.d;
+  const name = r.role === 'owner' ? `${d.name} (copy)` : `${d.name} (from ${userName(d.ownerId)})`;
+  const copy = { ...d, id: newId(), ownerId: req.user.id, name, shares: {}, createdAt: now, updatedAt: now, updatedBy: req.user.id };
   writeJSON(designPath(copy.id), copy);
   res.status(201).json(copy);
 });
 
 app.delete('/api/designs/:id', (req, res) => {
-  if (!ownDesign(req, res)) return;
+  if (!loadDesign(req, res, 'owner')) return;
   fs.rmSync(designPath(req.params.id), { force: true });
   res.json({ ok: true });
 });
@@ -207,6 +297,7 @@ app.post('/api/uploads', upload.array('files', 20), (req, res) => {
     url: `/uploads/${f.filename}`,
     name: f.originalname.slice(0, 200),
     kind: FONT_EXT.includes(path.extname(f.filename)) ? 'font' : 'image',
+    family: FONT_EXT.includes(path.extname(f.filename)) ? fontFamilyFromName(f.originalname) : undefined,
     size: f.size,
     createdAt: Date.now(),
   }));
@@ -225,15 +316,57 @@ app.delete('/api/uploads/:id', (req, res) => {
 });
 
 // ---------- Brand kit ----------
-app.get('/api/brand', (req, res) => res.json(readJSON(brandPath(req.user.id), { colors: [], fonts: [] })));
+// { colors: ['#hex'], fonts: ['Family'], logos: ['<uploadId>'],
+//   textStyles: { heading|subheading|body: { fontFamily, fontWeight, fontStyle, size, color, charSpacing, uppercase } } }
+// size is in px for a 1080 px wide page; the editor scales it to the design.
+const TEXT_STYLE_KEYS = ['heading', 'subheading', 'body'];
+const DEFAULT_TEXT_STYLES = {
+  heading: { fontFamily: 'Inter', fontWeight: 700, fontStyle: 'normal', size: 80, color: '#1b1d26', charSpacing: 0, uppercase: false },
+  subheading: { fontFamily: 'Inter', fontWeight: 600, fontStyle: 'normal', size: 48, color: '#1b1d26', charSpacing: 0, uppercase: false },
+  body: { fontFamily: 'Inter', fontWeight: 400, fontStyle: 'normal', size: 30, color: '#1b1d26', charSpacing: 0, uppercase: false },
+};
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+function cleanTextStyle(t, fallback) {
+  t = t && typeof t === 'object' ? t : {};
+  return {
+    fontFamily: String(t.fontFamily || fallback.fontFamily).slice(0, 100),
+    fontWeight: [400, 500, 600, 700, 800].includes(Number(t.fontWeight)) ? Number(t.fontWeight) : fallback.fontWeight,
+    fontStyle: t.fontStyle === 'italic' ? 'italic' : 'normal',
+    size: Math.max(6, Math.min(600, Number(t.size) || fallback.size)),
+    color: HEX.test(t.color) ? t.color : fallback.color,
+    charSpacing: Math.max(-200, Math.min(1000, Number(t.charSpacing) || 0)),
+    uppercase: !!t.uppercase,
+  };
+}
+function readBrand(userId) {
+  const raw = readJSON(brandPath(userId), {});
+  const uploads = readJSON(uploadsIndex, []).filter((u) => u.ownerId === userId);
+  const textStyles = {};
+  for (const k of TEXT_STYLE_KEYS) textStyles[k] = cleanTextStyle((raw.textStyles || {})[k], DEFAULT_TEXT_STYLES[k]);
+  return {
+    colors: Array.isArray(raw.colors) ? raw.colors : [],
+    fonts: Array.isArray(raw.fonts) ? raw.fonts : [],
+    logos: (Array.isArray(raw.logos) ? raw.logos : [])
+      .map((id) => uploads.find((u) => u.id === id && u.kind === 'image'))
+      .filter(Boolean)
+      .map((u) => ({ id: u.id, url: u.url, name: u.name })),
+    textStyles,
+  };
+}
+app.get('/api/brand', (req, res) => res.json(readBrand(req.user.id)));
 app.put('/api/brand', (req, res) => {
   const b = req.body || {};
+  const current = readBrand(req.user.id);
+  const myImages = new Set(readJSON(uploadsIndex, []).filter((u) => u.ownerId === req.user.id && u.kind === 'image').map((u) => u.id));
   const brand = {
-    colors: (Array.isArray(b.colors) ? b.colors : []).filter((c) => /^#[0-9a-fA-F]{3,8}$/.test(c)).slice(0, 50),
-    fonts: (Array.isArray(b.fonts) ? b.fonts : []).map(String).slice(0, 20),
+    colors: Array.isArray(b.colors) ? [...new Set(b.colors.filter((c) => HEX.test(c)).map((c) => c.toLowerCase()))].slice(0, 50) : current.colors,
+    fonts: Array.isArray(b.fonts) ? [...new Set(b.fonts.map(String).map((f) => f.slice(0, 100)))].slice(0, 30) : current.fonts,
+    logos: Array.isArray(b.logos) ? [...new Set(b.logos.map((l) => (typeof l === 'object' && l ? l.id : l)).filter((id) => myImages.has(id)))].slice(0, 30) : current.logos.map((l) => l.id),
+    textStyles: {},
   };
+  for (const k of TEXT_STYLE_KEYS) brand.textStyles[k] = cleanTextStyle((b.textStyles || {})[k] || current.textStyles[k], DEFAULT_TEXT_STYLES[k]);
   writeJSON(brandPath(req.user.id), brand);
-  res.json(brand);
+  res.json(readBrand(req.user.id));
 });
 
 // ---------- Fonts (self-hosted via @fontsource) ----------
@@ -308,10 +441,11 @@ app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-
 const page = (name) => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
 app.get('/', auth.requirePage, page('index.html'));
 app.get('/editor/:id', auth.requirePage, page('editor.html'));
-app.get('/account', auth.requirePage, page('account.html'));
+app.get('/settings', auth.requirePage, page('settings.html'));
+app.get('/account', (req, res) => res.redirect('/settings'));
 app.get('/login', (req, res, next) => (req.user ? res.redirect('/') : next()), page('login.html'));
 app.get('/invite/:code', page('login.html'));
-app.get(['/index.html', '/editor.html', '/account.html', '/login.html'], (req, res) => res.redirect('/'));
+app.get(['/index.html', '/editor.html', '/settings.html', '/login.html'], (req, res) => res.redirect('/'));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 app.use((err, req, res, next) => {

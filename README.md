@@ -11,6 +11,7 @@ business cards and more in the browser. Everything stays on your own server.
 - 14 preset sizes (Instagram post/story, Facebook, X, LinkedIn, YouTube thumbnail, presentation, A4, Letter, poster, business card, logo, invitation, email header) plus custom sizes
 - 12 built-in templates that adapt to any page size
 - Your designs, with thumbnails, search, rename, duplicate and delete
+- Designs other people shared with you, with who owns them and whether you can view or edit
 
 **Editor**
 - Drag-and-drop canvas with smart guides that snap to the page and to other elements
@@ -22,7 +23,7 @@ business cards and more in the browser. Everything stays on your own server.
 - Backgrounds: colours, gradients or images
 - Freehand drawing: pencil, marker, highlighter, spray and circle brushes
 - Charts (bar, line, pie, donut) you can edit after adding, and QR codes
-- Brand kit: saved brand colours and fonts appear across the editor
+- Brand tab: add your logos and brand text styles in one click, apply brand colours and fonts
 - Upload your own fonts (TTF, OTF, WOFF, WOFF2)
 - Layers panel: reorder by dragging, show/hide, lock, rename
 - Group and ungroup, align and distribute, flip, bring forward and send back, exact position, size and rotation
@@ -32,8 +33,20 @@ business cards and more in the browser. Everything stays on your own server.
 - Present mode: full-screen slideshow
 - Autosave
 
+**Brand kit** (Settings → Brand kit)
+- Upload your website's fonts and choose which are brand fonts. Brand fonts are listed first in every font menu
+- Heading, subheading and body text styles: font, weight, size, letter spacing, colour, italic and uppercase
+- Brand colours and logos
+
+**Sharing** (Settings → Sharing, or *Share* in the editor and on each design)
+- Give each person on your Layerly **Can view** or **Can edit** for any of your designs, for example "Hazarduz and Benjawi can edit" or "Hazarduz can edit, Benjawi can view"
+- Settings → Sharing shows all your designs against all people in one table, with "set all" for a person
+- *Can view*: open, present, download and make their own copy. *Can edit*: change the design too. Only the owner can change sharing or delete it
+- Fonts you uploaded travel with your shared designs, so they look right for everyone
+- If two people change the same design at once, the second save asks whether to load the other version, save as a copy, or replace it
+
 **Accounts**
-- Several people can use one Layerly. Each person has their own private designs, uploads and brand kit
+- Several people can use one Layerly. Each person has their own designs, uploads and brand kit, private unless they share a design
 - The first person to open Layerly creates the admin account
 - Admins invite friends with one-time links (which expire after 1, 7 or 30 days), or add accounts directly. They can also reset passwords, make someone an admin, or delete accounts
 - Everyone can change their own password. This logs out their other devices
@@ -76,7 +89,7 @@ docker compose up -d
 
 Open `http://<your-server-ip>:3000` and create the admin account straight away. Until you do,
 anyone who can reach the page could create it (or set `LAYERLY_ADMIN_USERNAME` and
-`LAYERLY_ADMIN_PASSWORD` to have it created on start-up). Then go to **Account → Invite friends**.
+`LAYERLY_ADMIN_PASSWORD` to have it created on start-up). Then go to **Settings → People & invites**.
 
 Designs, uploads and accounts are kept in `./data` (or the `LAYERLY_DATA` folder you choose).
 Back up that folder.
@@ -110,7 +123,7 @@ Cloudflare Tunnel) and set `TRUST_PROXY=1`. Without HTTPS, passwords travel unen
 **Upgrading from a version without accounts:** your existing designs, uploads and brand kit
 move to the admin account when you create it. `LAYERLY_PASSWORD` is no longer used.
 
-**Forgot a password?** An admin can reset anyone's password under **Account**. If the admin
+**Forgot a password?** An admin can reset anyone's password under **Settings → People & invites**. If the admin
 forgot theirs, run this on the server, then restart Layerly:
 
 ```bash
@@ -128,10 +141,11 @@ Without Docker, run `node scripts/reset-password.js <username> <new-password>`.
 server.js            API + static hosting
 lib/auth.js          accounts, sessions, invites
 public/login.html    log in / first-run setup / invite sign-up
-public/account.html  password change, people and invites (admins)
+public/settings.html account, brand kit, sharing, people and invites (admins)
 public/index.html    dashboard
 public/editor.html   editor
 public/js/editor.js  editor logic
+public/js/share.js   share dialog
 public/js/presets.js sizes, shapes, icons, colours, text styles
 public/js/templates.js built-in templates
 public/css/app.css   styles
@@ -141,7 +155,8 @@ public/css/app.css   styles
 
 Canva is built by thousands of engineers. These are **not** in Layerly:
 
-- Sharing designs between accounts, real-time collaboration and comments (each account's designs are private)
+- Real-time co-editing (seeing each other's changes live) and comments. Shared designs can be edited by several people, but not at the same moment
+- Sharing by public link with people who have no account
 - AI tools (Magic Write, background remover, Magic Edit, text-to-image)
 - Video editing, animations and audio
 - Canva's library of stock graphics, videos and premium templates

@@ -15,7 +15,7 @@
     <div style="display:flex;gap:8px">
       <button class="btn" id="customSizeBtn">Custom size</button>
       <button class="btn primary" id="createBtn">+ Create a design</button>
-      <button class="avatar" id="userBtn" title="Account"></button>
+      <button class="avatar" id="userBtn" title="Settings"></button>
     </div>
   </header>
 
@@ -39,9 +39,15 @@
     <div class="grid" id="designs"></div>
   </section>
 
+  <section class="section" id="sharedSection" hidden>
+    <h2>Shared with you</h2>
+    <div class="grid" id="shared"></div>
+  </section>
+
   <script src="/vendor/fabric.min.js"></script>
   <script src="/js/presets.js"></script>
   <script src="/js/templates.js"></script>
+  <script src="/js/share.js"></script>
   <script src="/js/dashboard.js"></script>
 </body>
 </html>

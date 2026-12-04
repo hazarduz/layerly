@@ -44,6 +44,9 @@
   let pasteOffset = 0;
   let saving = false;
   let dirty = false;
+  let role = 'owner';          // owner | edit | view
+  let readOnly = false;
+  let conflictOpen = false;
 
   const canvas = new fabric.Canvas('c', {
     preserveObjectStacking: true, backgroundColor: '#ffffff', stopContextMenu: true, fireRightClick: true,
@@ -63,7 +66,13 @@
       }
       throw new Error('Please log in');
     }
-    if (!r.ok) throw new Error(`Request failed (${r.status})`);
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      const err = new Error(data.error || `Request failed (${r.status})`);
+      err.status = r.status;
+      err.data = data;
+      throw err;
+    }
     return r.json();
   }
   function toast(msg, ms = 2200) {
@@ -115,16 +124,18 @@
     return out;
   }
   const ensureFontsFor = (json) => Promise.all(collectFonts((json && json.objects) || []).map((f) => ensureFont(...f)));
-  const fontNameFromFile = (n) => n.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, ' ').trim() || 'Custom Font';
+  const fontNameFromFile = (n) => String(n || '').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, ' ').trim() || 'Custom Font';
+  const familyOf = (u) => u.family || fontNameFromFile(u.name);
+  // Works for your own font uploads and for the owner's fonts of a design shared with you ({ family, url }).
   async function registerUploadedFont(u) {
-    const family = fontNameFromFile(u.name);
+    const family = familyOf(u);
     if (uploadedFonts.includes(family)) return family;
     try {
       const ff = new FontFace(family, `url(${u.url})`);
       await ff.load();
       document.fonts.add(ff);
       uploadedFonts.push(family);
-    } catch (e) { console.warn('Font failed to load', u.name, e); }
+    } catch (e) { console.warn('Font failed to load', family, e); }
     return family;
   }
   function fontOptions(selected) {
@@ -211,7 +222,7 @@
     await ensureFontsFor(json);
     await loadJSON(canvas, json);
     if (!canvas.backgroundColor && !canvas.backgroundImage) canvas.backgroundColor = '#ffffff';
-    canvas.getObjects().forEach((o) => { if (!o.id) o.id = uid(); });
+    canvas.getObjects().forEach((o) => { if (!o.id) o.id = uid(); if (readOnly) { o.selectable = false; o.evented = false; } });
     loading = false;
     const h = hist();
     if (!h.stack.length) { h.stack.push(snapshot()); h.i = 0; }
@@ -246,12 +257,14 @@
 
   function setStatus(s) { $('#saveStatus').textContent = s; }
   function markDirty() {
+    if (readOnly) return;
     dirty = true;
     setStatus('Unsaved changes');
     saveSoon();
     updateThumbSoon();
   }
-  async function save() {
+  async function save(opts = {}) {
+    if (readOnly || conflictOpen) return;
     if (saving) { saveSoon(); return; }
     saving = true;
     dirty = false;
@@ -259,16 +272,51 @@
     try {
       saveCurrentPage();
       const thumbnail = await renderPage(pages[0] || blankPage(), { format: 'jpeg', quality: 0.75, multiplier: thumbMultiplier(480) });
-      await api(`/api/designs/${designId}`, {
-        method: 'PUT', body: JSON.stringify({ name: design.name, width: W, height: H, pages, thumbnail }),
+      // baseUpdatedAt lets the server notice when someone else saved this design since we loaded it.
+      const res = await api(`/api/designs/${designId}`, {
+        method: 'PUT', body: JSON.stringify({ name: design.name, width: W, height: H, pages, thumbnail, baseUpdatedAt: design.updatedAt, force: !!opts.force }),
       });
+      if (res.updatedAt) design.updatedAt = res.updatedAt;
       setStatus(dirty ? 'Unsaved changes' : 'All changes saved');
     } catch (e) {
       dirty = true;
+      if (e.status === 409) { saving = false; return onConflict(e.data); }
+      if (e.status === 403 || e.status === 404) {
+        setStatus('Cannot save');
+        saving = false;
+        return toast(e.status === 404 ? 'This design was deleted or is no longer shared with you.' : 'You can no longer edit this design. Make a copy to keep your changes.', 6000);
+      }
       setStatus('Save failed — retrying');
       console.error(e);
       setTimeout(saveSoon, 3000);
     } finally { saving = false; }
+  }
+  // Someone else saved this design while we had it open.
+  async function onConflict(info) {
+    if (conflictOpen) return;
+    conflictOpen = true;
+    setStatus('Not saved');
+    const who = (info && info.updatedBy) || 'Someone';
+    const choice = await choose(`${who} changed this design`,
+      `${who} saved this design after you opened it. Saving now would replace their changes with yours.`, [
+        { label: 'Load their version', value: 'reload' },
+        { label: 'Save mine as a copy', value: 'copy' },
+        { label: 'Replace with mine', value: 'force', primary: true },
+      ]);
+    conflictOpen = false;
+    if (choice === 'reload') { dirty = false; location.reload(); return; }
+    if (choice === 'copy') {
+      try {
+        saveCurrentPage();
+        const copy = await api(`/api/designs/${designId}/duplicate`, { method: 'POST' });
+        const thumbnail = await renderPage(pages[0] || blankPage(), { format: 'jpeg', quality: 0.75, multiplier: thumbMultiplier(480) });
+        await api(`/api/designs/${copy.id}`, { method: 'PUT', body: JSON.stringify({ name: `${design.name} (my version)`, width: W, height: H, pages, thumbnail }) });
+        dirty = false;
+        location.href = `/editor/${copy.id}`;
+      } catch (err) { toast(err.message); }
+      return;
+    }
+    save({ force: true });
   }
   const saveSoon = debounce(save, 1200);
   window.addEventListener('beforeunload', (e) => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } });
@@ -277,7 +325,7 @@
   function hist() { return history[current] || (history[current] = { stack: [], i: -1 }); }
   function snapshot() { return JSON.stringify(canvas.toJSON(EXTRA)); }
   function pushHistory() {
-    if (loading) return;
+    if (loading || readOnly) return;
     const h = hist();
     const s = snapshot();
     if (h.stack[h.i] === s) return;
@@ -764,7 +812,7 @@
     if (t) switchPage(+t.dataset.i);
   });
   let dragPage = null;
-  $('#pages').addEventListener('dragstart', (e) => { const t = e.target.closest('.page-thumb'); if (t) dragPage = +t.dataset.i; });
+  $('#pages').addEventListener('dragstart', (e) => { if (readOnly) return e.preventDefault(); const t = e.target.closest('.page-thumb'); if (t) dragPage = +t.dataset.i; });
   $('#pages').addEventListener('dragover', (e) => { if (dragPage !== null) e.preventDefault(); });
   $('#pages').addEventListener('drop', (e) => {
     const t = e.target.closest('.page-thumb');
@@ -949,7 +997,7 @@
         <h4>Images</h4>
         ${imgs.length ? `<div class="tiles">${imgs.map((u) => tile(`u-${u.id}`, `<img src="${esc(u.url)}" alt="" loading="lazy">`, u.name, `<span class="x" data-del="${u.id}" title="Delete">×</span>`)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No images yet. You can also paste or drop images straight onto the canvas.</p>'}
         <h4>Fonts</h4>
-        ${fnts.length ? fnts.map((u) => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><button class="text-preset" style="margin:0;font-family:'${esc(fontNameFromFile(u.name))}';font-size:18px" data-font="${esc(fontNameFromFile(u.name))}">${esc(fontNameFromFile(u.name))}</button><button class="btn ghost icon" data-del="${u.id}" title="Delete">×</button></div>`).join('') : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload your own fonts and they appear in the font menu.</p>'}`;
+        ${fnts.length ? fnts.map((u) => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><button class="text-preset" style="margin:0;font-family:'${esc(familyOf(u))}';font-size:18px" data-font="${esc(familyOf(u))}">${esc(familyOf(u))}</button><button class="btn ghost icon" data-del="${u.id}" title="Delete">×</button></div>`).join('') : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload your own fonts and they appear in the font menu.</p>'}`;
       const input = $('#uploadInput');
       $('#uploadBtn').onclick = () => input.click();
       input.onchange = () => { uploadFiles(input.files); input.value = ''; };
@@ -1051,19 +1099,64 @@
       $('#addQr').onclick = () => { const t = $('#qrText').value.trim(); if (t) addObject(makeQR(t, $('#qrColor').value)); };
     },
     brand() {
+      factories = {};
+      const ts = brand.textStyles || {};
+      const scale = Math.min(W, H) / 1080;
+      const LABELS = { heading: 'Add a heading', subheading: 'Add a subheading', body: 'Add a little bit of body text' };
+      const styleCss = (s) => `font-family:'${esc(s.fontFamily)}';font-weight:${s.fontWeight};font-style:${s.fontStyle};font-size:${Math.max(13, Math.min(28, s.size * 0.32))}px;color:${s.color};letter-spacing:${s.charSpacing / 1000}em;${s.uppercase ? 'text-transform:uppercase;' : ''}`;
+      Object.keys(LABELS).forEach((k) => {
+        const st = ts[k];
+        if (!st) return;
+        factories[`bs-${k}`] = () => makeText({
+          text: st.uppercase ? LABELS[k].replace(/^Add an? /, '').toUpperCase() : LABELS[k].replace(/^Add an? /, '').replace(/^./, (c) => c.toUpperCase()),
+          fontFamily: st.fontFamily, fontWeight: st.fontWeight, fontStyle: st.fontStyle, fill: st.color, charSpacing: st.charSpacing,
+          size: (st.size * scale) / Math.min(W, H),
+        });
+      });
+      (brand.logos || []).forEach((l) => { factories[`bl-${l.id}`] = () => makeImage(l.url, { name: l.name }); });
       drawer.innerHTML = `<h3>Brand kit</h3>
-        <p class="hint" style="color:#6b6f80;font-size:13px">Your brand colours and fonts appear throughout the editor.</p>
-        <h4>Brand colours</h4>
-        <div class="swatches" id="brandColors">${brand.colors.map((c, i) => `<button class="swatch" style="background:${c}" data-i="${i}" title="${c} — click to remove"></button>`).join('') || '<span class="hint" style="font-size:12px;color:#6b6f80">No colours yet</span>'}</div>
+        <a class="btn block" href="/settings#brand" target="_blank" rel="noopener" style="margin-bottom:6px">Manage brand kit ↗</a>
+        <p class="hint" style="color:#6b6f80;font-size:12px;margin:0 0 6px">Upload fonts and logos and set your text styles in Settings. <a href="#" id="brandRefresh">Refresh</a> after changing them.</p>
+        <h4>Text styles</h4>
+        ${Object.keys(LABELS).filter((k) => ts[k]).map((k) => `<button class="text-preset" data-f="bs-${k}" draggable="true" style="${styleCss(ts[k])}">${esc(LABELS[k])}</button>`).join('')}
+        <h4>Logos</h4>
+        ${(brand.logos || []).length ? `<div class="tiles">${brand.logos.map((l) => tile(`bl-${l.id}`, `<img src="${esc(l.url)}" alt="" loading="lazy" style="object-fit:contain">`, l.name)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No logos yet. Add them in Settings → Brand kit.</p>'}
+        <h4>Colours</h4>
+        <div class="swatches" id="brandColors">${brand.colors.map((c) => `<button class="swatch" style="background:${c}" data-c="${c}" title="${c} — apply to selection"></button>`).join('') || '<span class="hint" style="font-size:12px;color:#6b6f80">No colours yet</span>'}</div>
         <div style="display:flex;gap:8px;margin-top:10px"><input type="color" id="brandColorNew" value="#7c3aed"><button class="btn" id="brandColorAdd">Add colour</button></div>
-        <h4>Brand fonts</h4>
-        <div id="brandFonts">${brand.fonts.map((f, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="flex:1;font-family:'${esc(f)}';font-size:18px">${esc(f)}</span><button class="btn ghost icon" data-fi="${i}">×</button></div>`).join('')}</div>
-        <div style="display:flex;gap:8px;margin-top:6px"><select id="brandFontNew" style="flex:1">${fontOptions('')}</select><button class="btn" id="brandFontAdd">Add</button></div>`;
-      const saveBrand = async () => { brand = await api('/api/brand', { method: 'PUT', body: JSON.stringify(brand) }); DRAWERS.brand(); };
-      $('#brandColors').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { brand.colors.splice(+i, 1); saveBrand(); } };
+        <h4>Fonts</h4>
+        <div id="brandFonts">${brand.fonts.map((f) => `<button class="text-preset" data-bf="${esc(f)}" style="font-family:'${esc(f)}';font-size:18px">${esc(f)}</button>`).join('') || '<p class="hint" style="color:#6b6f80;font-size:13px">No brand fonts yet.</p>'}</div>`;
+      const saveBrand = async () => { brand = await api('/api/brand', { method: 'PUT', body: JSON.stringify({ ...brand, logos: (brand.logos || []).map((l) => l.id) }) }); DRAWERS.brand(); };
+      $('#brandRefresh').onclick = async (e) => {
+        e.preventDefault();
+        [brand, uploads] = await Promise.all([api('/api/brand'), api('/api/uploads')]);
+        await Promise.all(uploads.filter((u) => u.kind === 'font').map(registerUploadedFont));
+        DRAWERS.brand();
+        toast('Brand kit updated');
+      };
+      $('#brandColors').onclick = (e) => {
+        const c = e.target.dataset.c;
+        const o = active();
+        if (!c) return;
+        if (!o) return toast('Select something to colour it');
+        (o.type === 'activeSelection' ? o.getObjects() : [o]).forEach((x) => { if (x.type === 'line' || x.customType === 'line') x.set('stroke', c); else x.set('fill', c); });
+        canvas.requestRenderAll();
+        canvas.fire('object:modified');
+        renderProps();
+      };
       $('#brandColorAdd').onclick = () => { const c = $('#brandColorNew').value; if (!brand.colors.includes(c)) brand.colors.push(c); saveBrand(); };
-      $('#brandFonts').onclick = (e) => { const i = e.target.dataset.fi; if (i !== undefined) { brand.fonts.splice(+i, 1); saveBrand(); } };
-      $('#brandFontAdd').onclick = () => { const f = $('#brandFontNew').value; if (f && !brand.fonts.includes(f)) brand.fonts.push(f); saveBrand(); };
+      $('#brandFonts').onclick = async (e) => {
+        const f = e.target.dataset.bf;
+        if (!f) return;
+        const o = active();
+        if (o && o.type === 'textbox') {
+          await ensureFont(f, o.fontWeight, o.fontStyle);
+          o.set('fontFamily', f);
+          canvas.requestRenderAll();
+          canvas.fire('object:modified');
+          renderProps();
+        } else addObject(await makeText({ text: f, fontFamily: f, size: 0.06 }));
+      };
     },
     layers() {
       const objs = canvas.getObjects().slice().reverse();
@@ -1147,6 +1240,7 @@
   stage.addEventListener('dragover', (e) => e.preventDefault());
   stage.addEventListener('drop', async (e) => {
     e.preventDefault();
+    if (readOnly) return;
     const pt = canvas.getPointer(e);
     if (dragFactory) {
       const f = dragFactory;
@@ -1774,6 +1868,7 @@
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === 's') { e.preventDefault(); save(); return; }
+    if (readOnly) return;
     const o = active();
     if (o && o.isEditing && mod && ['b', 'i', 'u'].includes(k)) {
       e.preventDefault();
@@ -1843,7 +1938,7 @@
     removeSelected();
   });
   document.addEventListener('paste', async (e) => {
-    if (typing()) return;
+    if (typing() || readOnly) return;
     const dt = e.clipboardData;
     const files = [...(dt.files || [])].filter((f) => f.type.startsWith('image/'));
     if (files.length) {
@@ -1914,6 +2009,48 @@
     }
   }
 
+  // ------------------------------------------------------------------ sharing / roles
+  function setupRole() {
+    role = design.role || 'owner';
+    readOnly = role === 'view';
+    const owner = (design.owner && design.owner.username) || 'someone';
+    if (role !== 'owner') {
+      const bar = document.createElement('div');
+      bar.className = `role-banner ${role}`;
+      bar.innerHTML = readOnly
+        ? `<span><b>${esc(owner)}</b> shared this design with you. You can view and download it.</span><button class="btn" id="copyBtn">Make a copy to edit</button>`
+        : `<span><b>${esc(owner)}</b> shared this design with you. You can edit it — your changes are saved for everyone it is shared with.</span>`;
+      document.querySelector('.topbar').after(bar);
+      document.body.classList.add('has-banner');
+      const copyBtn = $('#copyBtn');
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          const copy = await api(`/api/designs/${designId}/duplicate`, { method: 'POST' });
+          location.href = `/editor/${copy.id}`;
+        };
+      }
+    }
+    if (readOnly) {
+      document.body.classList.add('read-only');
+      canvas.selection = false;
+      $('#designName').readOnly = true;
+      ['#resizeBtn', '#undoBtn', '#redoBtn', '#addPageBtn', '#importJsonBtn'].forEach((sel) => { const el = $(sel); if (el) el.hidden = true; });
+    }
+    if (role === 'owner') {
+      const btn = document.createElement('button');
+      btn.className = 'btn ghost';
+      btn.id = 'shareBtn';
+      btn.title = 'Share with other people on this Layerly';
+      const label = () => { const n = (design.shares || []).length; btn.textContent = n ? `Share · ${n}` : 'Share'; btn.title = window.LayerlyShare ? LayerlyShare.describe(design.shares) : ''; };
+      label();
+      btn.onclick = async () => {
+        const updated = await LayerlyShare.open(design);
+        if (updated) { design.shares = updated.shares; label(); toast(LayerlyShare.describe(updated.shares)); }
+      };
+      $('#presentBtn').before(btn);
+    }
+  }
+
   // ------------------------------------------------------------------ init
   async function init() {
     try {
@@ -1926,11 +2063,13 @@
     pages = (design.pages && design.pages.length ? design.pages : [null]).map((p) => p || blankPage());
     $('#designName').value = design.name;
     document.title = `${design.name} — Layerly`;
+    setupRole();
     const [fontsRes, brandRes, uploadsRes] = await Promise.all([api('/api/fonts').catch(() => []), api('/api/brand').catch(() => brand), api('/api/uploads').catch(() => [])]);
     bundledFonts = fontsRes;
     brand = brandRes;
     uploads = uploadsRes;
-    await Promise.all(uploads.filter((u) => u.kind === 'font').map(registerUploadedFont));
+    // Your own fonts, plus the owner's fonts when the design was shared with you.
+    await Promise.all([...uploads.filter((u) => u.kind === 'font'), ...(design.customFonts || [])].map(registerUploadedFont));
     fitZoom();
     await loadPage(0);
     const tplId = params.get('template');

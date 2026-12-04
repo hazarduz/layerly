@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings — Layerly</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
+  <link rel="stylesheet" href="/fontsource/nunito/800.css">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="dash-header">
+    <a class="logo" href="/"><img class="logo-mark" src="/img/logo.svg" alt="">Layerly</a>
+    <div class="user-chip"><a class="btn" href="/">← My designs</a><button class="btn" id="logoutBtn">Log out</button></div>
+  </header>
+
+  <div class="settings-wrap">
+    <nav class="settings-nav" id="tabs">
+      <a href="#account" data-tab="account">Account</a>
+      <a href="#brand" data-tab="brand">Brand kit</a>
+      <a href="#sharing" data-tab="sharing">Sharing</a>
+      <a href="#people" data-tab="people" id="peopleTab" hidden>People &amp; invites</a>
+    </nav>
+
+    <main class="settings-main">
+      <!-- ============ Account ============ -->
+      <div data-pane="account" hidden>
+        <section class="panel">
+          <h2 id="hello">Your account</h2>
+          <p class="desc" id="roleDesc"></p>
+          <form id="pwForm" class="form-row">
+            <input type="text" autocomplete="username" id="pwUser" hidden>
+            <div><label for="pwCurrent">Current password</label><input type="password" id="pwCurrent" autocomplete="current-password" required></div>
+            <div><label for="pwNew">New password</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></div>
+            <button class="btn primary" type="submit">Change password</button>
+          </form>
+          <p class="msg" id="pwMsg"></p>
+        </section>
+      </div>
+
+      <!-- ============ Brand kit ============ -->
+      <div data-pane="brand" hidden>
+        <section class="panel">
+          <h2>Fonts</h2>
+          <p class="desc">Upload your own fonts (TTF, OTF, WOFF or WOFF2). Tick the fonts that belong to your brand: they appear first in every font menu. Anyone you share a design with sees your fonts in that design.</p>
+          <div class="form-row" style="margin-bottom:14px">
+            <button class="btn primary" id="fontUploadBtn">Upload fonts</button>
+            <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" multiple hidden>
+            <span class="msg" id="fontMsg" style="margin:0"></span>
+          </div>
+          <div id="fontList" class="font-list"></div>
+          <h3 class="sub-h">Add a built-in font to your brand</h3>
+          <div class="form-row"><div><select id="bundledFont"></select></div><button class="btn" id="bundledFontAdd">Add to brand</button></div>
+        </section>
+
+        <section class="panel">
+          <h2>Text styles</h2>
+          <p class="desc">Your heading, subheading and body text. In the editor, the Brand tab adds text in these styles, scaled to the page size. Sizes are for a page 1080 px wide.</p>
+          <div id="textStyles"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Colours</h2>
+          <p class="desc">Brand colours appear at the start of every colour picker.</p>
+          <div class="swatches big" id="brandColors"></div>
+          <div class="form-row" style="margin-top:12px">
+            <input type="color" id="colorPick" value="#7c3aed">
+            <div style="flex:0 0 120px"><input type="text" id="colorHex" value="#7c3aed" maxlength="7" aria-label="Hex colour"></div>
+            <button class="btn" id="colorAdd">Add colour</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Logos</h2>
+          <p class="desc">Logos and brand images you can add to any design from the editor's Brand tab. PNG or SVG with a transparent background works best.</p>
+          <div class="logo-grid" id="logoGrid"></div>
+          <div class="form-row" style="margin-top:12px">
+            <button class="btn primary" id="logoUploadBtn">Upload logo</button>
+            <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
+            <span class="msg" id="logoMsg" style="margin:0"></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ Sharing ============ -->
+      <div data-pane="sharing" hidden>
+        <section class="panel">
+          <h2>Share your designs</h2>
+          <p class="desc">Choose who can see each of your designs. <b>Can view</b>: they can open it, download it and make their own copy. <b>Can edit</b>: they can change it too. Only you can change who a design is shared with, or delete it.</p>
+          <div class="form-row" style="margin-bottom:12px">
+            <div><input type="search" id="shareSearch" placeholder="Search your designs…" autocomplete="off"></div>
+          </div>
+          <div class="share-matrix-wrap"><table class="list share-matrix" id="shareMatrix"></table></div>
+          <p class="msg" id="shareMsg"></p>
+        </section>
+        <section class="panel">
+          <h2>Shared with you</h2>
+          <p class="desc">Designs other people have shared with you. They also appear on your home page.</p>
+          <table class="list" id="sharedWithMe"></table>
+        </section>
+      </div>
+
+      <!-- ============ People (admins) ============ -->
+      <div data-pane="people" hidden>
+        <section class="panel">
+          <h2>Invite friends</h2>
+          <p class="desc">Create a link and send it to a friend. They choose their own username and password. Each link works once.</p>
+          <div class="form-row">
+            <div style="flex:0 0 200px"><label for="invDays">Link expires after</label>
+              <select id="invDays"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></div>
+            <button class="btn primary" id="invCreate">Create invite link</button>
+          </div>
+          <div id="invNew" class="msg"></div>
+          <table class="list" style="margin-top:14px"><thead><tr><th>Invite</th><th>Status</th><th></th></tr></thead><tbody id="invList"></tbody></table>
+        </section>
+
+        <section class="panel">
+          <h2>People</h2>
+          <p class="desc">Each person's designs, uploads and brand kit are private unless they share a design.</p>
+          <table class="list"><thead><tr><th>Username</th><th>Role</th><th>Designs</th><th>Joined</th><th></th></tr></thead><tbody id="userList"></tbody></table>
+          <h3 class="sub-h">Add someone directly</h3>
+          <form id="addForm" class="form-row">
+            <div><label for="addUser">Username</label><input type="text" id="addUser" autocomplete="off" required autocapitalize="off"></div>
+            <div><label for="addPw">Temporary password</label><input type="text" id="addPw" autocomplete="off" minlength="8" required></div>
+            <div style="flex:0 0 120px"><label for="addRole">Role</label><select id="addRole"><option value="user">Member</option><option value="admin">Admin</option></select></div>
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+          <p class="msg" id="addMsg"></p>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="/js/share.js"></script>
+  <script src="/js/settings.js"></script>
+</body>
+</html>

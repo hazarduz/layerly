@@ -5,6 +5,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let designs = [];
+  let shared = [];
   let query = '';
 
   async function api(url, opts = {}) {
@@ -83,10 +84,11 @@
       m.className = 'menu';
       m.style.cssText = 'position:fixed;right:32px;top:60px';
       m.innerHTML = `<div style="padding:8px 10px;font-size:13px;color:#6b6f80">Signed in as <b style="color:#1b1d26">${esc(user.username)}</b></div>
-        <button data-a="account">${user.role === 'admin' ? 'Account &amp; invite friends' : 'Account'}</button><button data-a="logout">Log out</button>`;
+        <button data-a="settings">Settings</button><button data-a="brand">Brand kit</button><button data-a="sharing">Sharing</button>${user.role === 'admin' ? '<button data-a="people">Invite friends</button>' : ''}<button data-a="logout">Log out</button>`;
       m.onclick = async (ev) => {
         const a = ev.target.dataset.a;
-        if (a === 'account') location.href = '/account';
+        if (a === 'settings') location.href = '/settings';
+        if (['brand', 'sharing', 'people'].includes(a)) location.href = `/settings#${a}`;
         if (a === 'logout') { await api('/api/auth/logout', { method: 'POST' }); location.href = '/login'; }
       };
       document.body.appendChild(m);
@@ -139,46 +141,68 @@
     if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
     return new Date(ts).toLocaleDateString();
   }
-  function renderDesigns() {
-    const list = designs.filter((d) => !query || d.name.toLowerCase().includes(query));
-    const box = $('#designs');
-    if (!list.length) {
-      box.innerHTML = `<div class="empty">${designs.length ? 'No designs match your search.' : 'You have no designs yet — pick a size or template above to get started.'}</div>`;
-      return;
-    }
-    box.innerHTML = list.map((d) => `<div class="card" data-id="${d.id}">
+  const ROLE = { view: 'Can view', edit: 'Can edit' };
+  function card(d) {
+    const own = d.role === 'owner';
+    const n = own ? (d.shares || []).length : 0;
+    return `<div class="card" data-id="${d.id}">
       <a class="thumb" href="/editor/${d.id}" style="${d.thumbnail ? `background-image:url(${d.thumbnail})` : ''}"></a>
+      ${n ? `<span class="share-pill" title="${esc(LayerlyShare.describe(d.shares))}">Shared · ${n}</span>` : ''}
       <div class="meta"><div><div class="title">${esc(d.name)}</div>
-      <div class="sub">${d.width}×${d.height} · ${d.pageCount} page${d.pageCount === 1 ? '' : 's'} · ${timeAgo(d.updatedAt)}</div></div>
-      <button class="btn ghost icon" data-more title="More">⋯</button></div></div>`).join('');
+      ${own ? `<div class="sub">${d.width}×${d.height} · ${d.pageCount} page${d.pageCount === 1 ? '' : 's'} · ${timeAgo(d.updatedAt)}</div>`
+    : `<div class="owner-line" title="Shared by ${esc(d.owner.username)}"><span class="avatar sm">${esc(d.owner.username[0].toUpperCase())}</span><span class="nm">${esc(d.owner.username)}</span><span class="badge ${d.role}">${ROLE[d.role]}</span></div>`}</div>
+      <button class="btn ghost icon" data-more title="More">⋯</button></div></div>`;
   }
-  $('#designs').addEventListener('click', async (e) => {
+  function renderDesigns() {
+    const match = (d) => !query || d.name.toLowerCase().includes(query);
+    const list = designs.filter(match);
+    const box = $('#designs');
+    box.innerHTML = list.length ? list.map(card).join('')
+      : `<div class="empty">${designs.length ? 'No designs match your search.' : 'You have no designs yet — pick a size or template above to get started.'}</div>`;
+    const sh = shared.filter(match);
+    $('#sharedSection').hidden = !sh.length;
+    $('#shared').innerHTML = sh.map(card).join('');
+  }
+  async function onMore(e) {
     const more = e.target.closest('[data-more]');
     if (!more) return;
     e.stopPropagation();
     closeMenus();
-    const card = more.closest('.card');
-    const id = card.dataset.id;
-    const d = designs.find((x) => x.id === id);
+    const id = more.closest('.card').dataset.id;
+    const d = [...designs, ...shared].find((x) => x.id === id);
+    const own = d.role === 'owner';
     const m = document.createElement('div');
     m.className = 'menu';
     const r = more.getBoundingClientRect();
-    m.style.cssText = `position:fixed;left:${Math.min(r.left, innerWidth - 190)}px;top:${r.bottom + 4}px`;
-    m.innerHTML = '<button data-a="open">Open</button><button data-a="rename">Rename</button><button data-a="dup">Make a copy</button><button data-a="del" style="color:#e11d48">Delete</button>';
+    m.style.cssText = `position:fixed;left:${Math.min(r.left, innerWidth - 210)}px;top:${r.bottom + 4}px`;
+    m.innerHTML = '<button data-a="open">Open</button>'
+      + (own ? '<button data-a="share">Share…</button>' : '')
+      + (own || d.role === 'edit' ? '<button data-a="rename">Rename</button>' : '')
+      + '<button data-a="dup">Make a copy</button>'
+      + (own ? '<button data-a="del" style="color:#e11d48">Delete</button>' : '<button data-a="leave">Remove from my list</button>');
     document.body.appendChild(m);
+    if (m.getBoundingClientRect().bottom > innerHeight - 8) m.style.top = `${Math.max(8, r.top - m.offsetHeight - 4)}px`;
     m.onclick = async (ev) => {
       const a = ev.target.dataset.a;
-      if (a === 'open') location.href = `/editor/${id}`;
-      if (a === 'rename') {
-        const name = prompt('Rename design', d.name);
-        if (name) { await api(`/api/designs/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }); load(); }
-      }
-      if (a === 'dup') { await api(`/api/designs/${id}/duplicate`, { method: 'POST' }); load(); }
-      if (a === 'del' && confirm(`Delete “${d.name}”? This cannot be undone.`)) {
-        await api(`/api/designs/${id}`, { method: 'DELETE' }); load();
-      }
+      try {
+        if (a === 'open') location.href = `/editor/${id}`;
+        if (a === 'share') { if (await LayerlyShare.open(d)) load(); }
+        if (a === 'rename') {
+          const name = prompt('Rename design', d.name);
+          if (name) { await api(`/api/designs/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }); load(); }
+        }
+        if (a === 'dup') { await api(`/api/designs/${id}/duplicate`, { method: 'POST' }); load(); }
+        if (a === 'del' && confirm(`Delete “${d.name}”?${(d.shares || []).length ? ' The people it is shared with will lose it too.' : ''} This cannot be undone.`)) {
+          await api(`/api/designs/${id}`, { method: 'DELETE' }); load();
+        }
+        if (a === 'leave' && confirm(`Remove “${d.name}” from your list? ${d.owner.username} would need to share it again.`)) {
+          await api(`/api/designs/${id}/shares/me`, { method: 'DELETE' }); load();
+        }
+      } catch (err) { alert(err.message); }
     };
-  });
+  }
+  $('#designs').addEventListener('click', onMore);
+  $('#shared').addEventListener('click', onMore);
 
   $('#search').addEventListener('input', (e) => {
     query = e.target.value.trim().toLowerCase();
@@ -187,7 +211,7 @@
   });
 
   async function load() {
-    designs = await api('/api/designs');
+    [designs, shared] = await Promise.all([api('/api/designs?scope=mine'), api('/api/designs?scope=shared')]);
     renderDesigns();
   }
   load();
