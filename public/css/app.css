@@ -62,7 +62,8 @@ input[type=color]::-webkit-color-swatch { border-radius: 5px; border: none; }
   background: linear-gradient(120deg, #7c3aed 0%, #4f46e5 45%, #06b6d4 100%);
 }
 .hero h1 { margin: 0 0 18px; font-size: 38px; letter-spacing: -1px; }
-.hero input { width: min(560px, 100%); padding: 13px 18px; border-radius: 999px; border: none; font-size: 16px; }
+.hero input { width: min(560px, 100%); padding: 13px 18px; border-radius: 999px; border: none; font-size: 16px; color: var(--text); background: #fff; }
+.hero input::placeholder { color: #8a8fa3; }
 .section { margin: 0 32px 34px; }
 .section h2 { font-size: 18px; margin: 0 0 14px; }
 .preset-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
