@@ -1,26 +1,27 @@
 # Layerly — self-hosted design editor
 #
-# Quick start:
-#   1. Copy .env.example to .env and adjust it (optional — defaults work)
-#   2. docker compose up -d --build
-#   3. Open http://<your-server-ip>:3000
+# Works anywhere, including Portainer's Web editor: it downloads a ready-made image,
+# so nothing is built on your server.
 #
-# Update to the latest code:
-#   git pull && docker compose up -d --build
+#   docker compose up -d          start
+#   docker compose pull && docker compose up -d     update to the latest version
+#
+# Settings can go in a .env file next to this one (see .env.example) or, in Portainer,
+# under "Environment variables". All are optional.
+#
+# To build the image from source instead, use:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 services:
   layerly:
-    build: .
-    image: layerly:latest
-    # Always build from this repository; never try to download "layerly" from Docker Hub
-    # (Portainer and `docker compose pull` would otherwise fail with "pull access denied").
-    pull_policy: build
+    image: ghcr.io/hazarduz/layerly:latest
     container_name: layerly
     restart: unless-stopped
     ports:
       - "${LAYERLY_PORT:-3000}:3000"
     volumes:
-      # Designs, uploads, fonts and brand kit live here. Back up this folder.
+      # Designs, uploads, accounts and brand kits live here. Back up this folder.
+      # In Portainer, use a full path such as /srv/layerly/data (or a named volume).
       - ${LAYERLY_DATA:-./data}:/data
     environment:
       # User/group that owns the data folder on your server (run `id` to find yours).
