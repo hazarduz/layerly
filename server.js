@@ -15,8 +15,29 @@ const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const BRAND_FILE = path.join(DATA_DIR, 'brand.json');
 for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR]) fs.mkdirSync(d, { recursive: true });
 
+// When started as root (e.g. in Docker) with PUID/PGID set, give the data folder to that
+// user and drop root privileges, so a bind-mounted folder is always writable.
+if (process.getuid && process.getuid() === 0 && process.env.PUID) {
+  const uid = parseInt(process.env.PUID, 10);
+  const gid = parseInt(process.env.PGID || process.env.PUID, 10);
+  const chownTree = (p) => {
+    try { fs.lchownSync(p, uid, gid); } catch (e) { console.warn(`Could not change owner of ${p}: ${e.message}`); }
+    let st;
+    try { st = fs.lstatSync(p); } catch { return; }
+    if (st.isDirectory()) for (const f of fs.readdirSync(p)) chownTree(path.join(p, f));
+  };
+  chownTree(DATA_DIR);
+  process.setgroups([gid]);
+  process.setgid(gid);
+  process.setuid(uid);
+  console.log(`Running as ${uid}:${gid}`);
+}
+
 const app = express();
 app.disable('x-powered-by');
+
+// Health check for Docker / uptime monitors (no auth, no data).
+app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 // Optional single-user password protection (HTTP Basic auth).
 if (PASSWORD) {

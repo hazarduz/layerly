@@ -45,13 +45,29 @@ npm start
 
 Open http://localhost:3000.
 
-### With Docker
+### With Docker (recommended for a home server)
+
+Works on any machine that runs Docker: a Linux box, Raspberry Pi 4/5 (64-bit), Synology, Unraid, TrueNAS or Portainer.
 
 ```bash
-docker compose up -d
+git clone https://github.com/hazarduz/layerly.git
+cd layerly
+cp .env.example .env     # optional: edit port, password, data folder, PUID/PGID
+docker compose up -d --build
 ```
 
-Designs and uploads are kept in `./data`.
+Open `http://<your-server-ip>:3000`. Designs and uploads are kept in `./data` (or the
+`LAYERLY_DATA` folder you choose). Back up that folder.
+
+To update: `git pull && docker compose up -d --build`
+
+**Notes**
+- Set `PUID`/`PGID` to the user that should own the data folder (run `id` on the server).
+  Common values: most Linux 1000/1000, Synology 1026/100, Unraid 99/100. The container fixes
+  the folder's ownership at start-up and then runs as that user, not as root.
+- **Portainer:** create a Stack from *Repository*, point it at this Git repo, and set
+  the variables from `.env.example` under *Environment variables*.
+- The container has a health check (`/healthz`), and logs are capped at 30 MB.
 
 ### Settings
 
@@ -60,6 +76,8 @@ Designs and uploads are kept in `./data`.
 | `PORT` | `3000` | HTTP port |
 | `DATA_DIR` | `./data` | Where designs, uploads and the brand kit are stored |
 | `LAYERLY_PASSWORD` | *(empty)* | When set, asks for this password (any username) |
+| `PUID` / `PGID` | `1000` / `1000` | Docker only: user and group that own the data folder |
+| `LAYERLY_PORT` / `LAYERLY_DATA` | `3000` / `./data` | Docker Compose only: port and folder on your server |
 | `UNSPLASH_ACCESS_KEY` | *(empty)* | Turns on stock photo search |
 
 If the app can be reached from the internet, put it behind HTTPS (for example with Caddy or nginx)
