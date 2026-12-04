@@ -75,8 +75,17 @@ To update: `git pull && docker compose up -d --build`
 - Set `PUID`/`PGID` to the user that should own the data folder (run `id` on the server).
   Common values: most Linux 1000/1000, Synology 1026/100, Unraid 99/100. The container fixes
   the folder's ownership at start-up and then runs as that user, not as root.
-- **Portainer:** create a Stack from *Repository*, point it at this Git repo, and set
-  the variables from `.env.example` under *Environment variables*.
+- **Portainer:** go to *Stacks → Add stack → Repository* (not *Web editor*: pasted YAML has
+  no code to build the image from). Fill in:
+  - Repository URL: `https://github.com/hazarduz/layerly`
+  - Repository reference: `refs/heads/main` (or the branch you use)
+  - Compose path: `docker-compose.yml`
+  - Authentication: turn on if the repository is private. Use your GitHub username and a
+    [personal access token](https://github.com/settings/tokens) with read access to the repository.
+  - Environment variables: the ones from `.env.example` you want to change.
+
+  Portainer builds the image on your server the first time, which takes a few minutes. To update, open
+  the stack and choose *Pull and redeploy*.
 - The container has a health check (`/healthz`), and logs are capped at 30 MB.
 
 ### Settings

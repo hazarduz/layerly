@@ -12,6 +12,9 @@ services:
   layerly:
     build: .
     image: layerly:latest
+    # Always build from this repository; never try to download "layerly" from Docker Hub
+    # (Portainer and `docker compose pull` would otherwise fail with "pull access denied").
+    pull_policy: build
     container_name: layerly
     restart: unless-stopped
     ports:
