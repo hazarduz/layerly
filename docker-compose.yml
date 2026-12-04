@@ -1,0 +1,13 @@
+services:
+  layerly:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      # Optional: protect the app with a password (username can be anything)
+      - LAYERLY_PASSWORD=
+      # Optional: enable free stock photo search (https://unsplash.com/developers)
+      - UNSPLASH_ACCESS_KEY=
+    restart: unless-stopped

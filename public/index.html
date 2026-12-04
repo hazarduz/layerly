@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layerly — Design anything</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c3aed'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'>L</text></svg>">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="dash-header">
+    <a class="logo" href="/"><span class="logo-mark">L</span>Layerly</a>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="customSizeBtn">Custom size</button>
+      <button class="btn primary" id="createBtn">+ Create a design</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1>What will you design today?</h1>
+    <input type="search" id="search" placeholder="Search your designs and templates…" autocomplete="off">
+  </section>
+
+  <section class="section">
+    <h2>Start a new design</h2>
+    <div class="preset-row" id="presets"></div>
+  </section>
+
+  <section class="section">
+    <h2>Start from a template</h2>
+    <div class="grid" id="templates"></div>
+  </section>
+
+  <section class="section">
+    <h2>Your designs</h2>
+    <div class="grid" id="designs"></div>
+  </section>
+
+  <script src="/vendor/fabric.min.js"></script>
+  <script src="/js/presets.js"></script>
+  <script src="/js/templates.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

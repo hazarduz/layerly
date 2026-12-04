@@ -1,0 +1,94 @@
+# Layerly
+
+A self-hosted, Canva-style design editor. Make social posts, presentations, posters, flyers,
+business cards and more in the browser. Everything stays on your own server.
+
+## Features
+
+**Dashboard**
+- 14 preset sizes (Instagram post/story, Facebook, X, LinkedIn, YouTube thumbnail, presentation, A4, Letter, poster, business card, logo, invitation, email header) plus custom sizes
+- 12 built-in templates that adapt to any page size
+- Your designs, with thumbnails, search, rename, duplicate and delete
+
+**Editor**
+- Drag-and-drop canvas with smart guides that snap to the page and to other elements
+- Multi-page designs: add, duplicate, delete and reorder pages (drag the thumbnails)
+- Elements: 20+ shapes, lines (solid, dashed, dotted), 32 icons and gradient blocks
+- Text: 22 bundled Google fonts (self-hosted, no CDN), styles and font combinations, bold, italic, underline and strikethrough (on the whole box or only the selected characters), alignment, letter spacing, line height, case conversion, bullet lists, and 9 effects (shadow, lift, hollow, outline, neon, echo, glitch, background)
+- Images: upload by button, drag and drop or paste. Filter presets and adjustments (brightness, contrast, saturation, vibrance, hue, blur, grain, pixelate, B&W, sepia, invert), crop, circle and rounded masks, borders, replace, set as background
+- Fills: solid colour or linear gradient (two colours plus angle), borders, corner rounding, shadows, transparency
+- Backgrounds: colours, gradients or images
+- Freehand drawing: pencil, marker, highlighter, spray and circle brushes
+- Charts (bar, line, pie, donut) you can edit after adding, and QR codes
+- Brand kit: saved brand colours and fonts appear across the editor
+- Upload your own fonts (TTF, OTF, WOFF, WOFF2)
+- Layers panel: reorder by dragging, show/hide, lock, rename
+- Group and ungroup, align and distribute, flip, bring forward and send back, exact position, size and rotation
+- Undo and redo for each page, copy and paste (also between designs), right-click menu, keyboard shortcuts
+- Resize a design, with an option to make a resized copy (like Magic Resize)
+- Download as PNG (with transparent background), JPG, PDF (multi-page), SVG, or a `.json` project file you can import again. Choose 0.5× to 3× resolution. Several pages download as a ZIP
+- Present mode: full-screen slideshow
+- Autosave
+
+**Optional**
+- Stock photos: set `UNSPLASH_ACCESS_KEY` to search millions of free Unsplash photos from the Photos tab
+- Password: set `LAYERLY_PASSWORD` to protect the whole app with HTTP Basic auth
+
+## Run it
+
+### With Node.js (18 or newer)
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:3000.
+
+### With Docker
+
+```bash
+docker compose up -d
+```
+
+Designs and uploads are kept in `./data`.
+
+### Settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP port |
+| `DATA_DIR` | `./data` | Where designs, uploads and the brand kit are stored |
+| `LAYERLY_PASSWORD` | *(empty)* | When set, asks for this password (any username) |
+| `UNSPLASH_ACCESS_KEY` | *(empty)* | Turns on stock photo search |
+
+If the app can be reached from the internet, put it behind HTTPS (for example with Caddy or nginx)
+and set `LAYERLY_PASSWORD`.
+
+## How it works
+
+- **Backend:** `server.js`, a small Express app. Designs are stored as JSON files in `data/designs/`, uploads in `data/uploads/`. There is no database to set up.
+- **Frontend:** plain JavaScript with [Fabric.js](http://fabricjs.com/) 5 for the canvas, jsPDF for PDF export, JSZip for multi-page downloads and qrcode-generator for QR codes. All libraries and fonts are served from your own server.
+
+```
+server.js            API + static hosting
+public/index.html    dashboard
+public/editor.html   editor
+public/js/editor.js  editor logic
+public/js/presets.js sizes, shapes, icons, colours, text styles
+public/js/templates.js built-in templates
+public/css/app.css   styles
+```
+
+## Not included (compared with Canva)
+
+Canva is built by thousands of engineers. These are **not** in Layerly:
+
+- Real-time collaboration, comments, sharing links and team accounts (it is a single-user app)
+- AI tools (Magic Write, background remover, Magic Edit, text-to-image)
+- Video editing, animations and audio
+- Canva's library of stock graphics, videos and premium templates
+- Printing and delivery, content scheduling, and social media publishing
+- Websites, whiteboards, docs and spreadsheets
+- Curved text, image frames and grids, and tables
+- Mobile apps
