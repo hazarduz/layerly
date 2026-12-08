@@ -1809,6 +1809,12 @@
   const safeName = () => (design.name || 'design').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'design';
   const dataURLtoBlob = async (url) => (await fetch(url)).blob();
 
+  // WEBP is the default download format. Browsers that can't encode it (e.g. Safari) start on PNG instead.
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    if (!c.toDataURL('image/webp').startsWith('data:image/webp')) $('#exFormat').value = 'png';
+  }
   $('#exGo').onclick = async () => {
     const fmt = $('#exFormat').value;
     const scale = +$('#exScale').value;
