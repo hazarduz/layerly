@@ -1230,22 +1230,61 @@
       try { addObject(await factories[f.dataset.f]()); } catch (err) { toast(err.message); }
     }
   });
-  let dragFactory = null;
+  let dragFactory = null, dragIsPhoto = false;
   drawer.addEventListener('dragstart', (e) => {
     const f = e.target.closest('[data-f]');
     dragFactory = f ? factories[f.dataset.f] : null;
+    // Uploaded images and stock photos can be dropped on a page corner to fill the page.
+    dragIsPhoto = !!(f && /^(u|p)-/.test(f.dataset.f));
     if (dragFactory) e.dataTransfer.setData('text/plain', 'layerly-element');
   });
+  drawer.addEventListener('dragend', () => { dragFactory = null; dragIsPhoto = false; showFillHint(false); });
+
+  // Scale an image to cover the whole page, cropping the overflow evenly, and put it at the top left.
+  function fillPage(img) {
+    const ow = img.origW || img.width, oh = img.origH || img.height;
+    const s = Math.max(W / ow, H / oh);
+    const cx = Math.max(0, (1 - W / (ow * s)) / 2), cy = Math.max(0, (1 - H / (oh * s)) / 2);
+    img.set({ cropL: cx, cropR: cx, cropT: cy, cropB: cy, scaleX: s, scaleY: s, angle: 0 });
+    applyCrop(img);
+    img.set({ left: 0, top: 0, originX: 'left', originY: 'top' });
+    img.setCoords();
+  }
+  // Is the pointer near one of the page's four corners?
+  function inFillCorner(pt) {
+    const r = Math.max(Math.min(W, H) * 0.15, 40 / zoom);
+    return (pt.x < r || pt.x > W - r) && (pt.y < r || pt.y > H - r);
+  }
+  const fillHint = document.createElement('div');
+  fillHint.className = 'fill-hint';
+  fillHint.innerHTML = '<span>Drop to fill the page</span>';
+  fillHint.hidden = true;
+  $('#canvasHolder').appendChild(fillHint);
+  function showFillHint(on) { if (fillHint.hidden === on) fillHint.hidden = !on; }
+
   const stage = $('#stage');
-  stage.addEventListener('dragover', (e) => e.preventDefault());
+  stage.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    showFillHint(!readOnly && dragIsPhoto && inFillCorner(canvas.getPointer(e)));
+  });
+  stage.addEventListener('dragleave', (e) => { if (!stage.contains(e.relatedTarget)) showFillHint(false); });
   stage.addEventListener('drop', async (e) => {
     e.preventDefault();
+    showFillHint(false);
     if (readOnly) return;
     const pt = canvas.getPointer(e);
     if (dragFactory) {
-      const f = dragFactory;
-      dragFactory = null;
-      try { addObject(await f(), pt); } catch (err) { toast(err.message); }
+      const f = dragFactory, fill = dragIsPhoto && inFillCorner(pt);
+      dragFactory = null; dragIsPhoto = false;
+      try {
+        const obj = await f();
+        if (!fill) { addObject(obj, pt); return; }
+        obj.id = obj.id || uid();
+        fillPage(obj);
+        canvas.add(obj);
+        canvas.setActiveObject(obj);
+        canvas.requestRenderAll();
+      } catch (err) { toast(err.message); }
       return;
     }
     if (e.dataTransfer.files.length) {

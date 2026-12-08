@@ -151,7 +151,11 @@ body.editor { display: grid; grid-template-rows: 54px 1fr; height: 100vh; overfl
 
 .stage-wrap { display: grid; grid-template-rows: 1fr auto; min-width: 0; min-height: 0; background: #e8eaf1; }
 .stage { overflow: auto; position: relative; display: grid; place-items: center; padding: 40px; }
-.stage .canvas-holder { box-shadow: 0 2px 16px rgba(20, 22, 40, .18); background: #fff; }
+.stage .canvas-holder { box-shadow: 0 2px 16px rgba(20, 22, 40, .18); background: #fff; position: relative; }
+.fill-hint { position: absolute; inset: 0; z-index: 5; pointer-events: none; display: grid; place-items: center;
+  background: rgba(124, 58, 237, .18); outline: 3px dashed #7c3aed; outline-offset: -3px; }
+.fill-hint[hidden] { display: none; }
+.fill-hint span { background: #7c3aed; color: #fff; font: 600 14px/1 Inter, system-ui, sans-serif; padding: 10px 14px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .bottombar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--border); }
 .pages { display: flex; gap: 8px; overflow-x: auto; flex: 1; align-items: center; padding: 2px; }
 .page-thumb { flex: 0 0 auto; height: 56px; border: 2px solid transparent; border-radius: 6px; background: #fff center/contain no-repeat; position: relative; cursor: pointer; box-shadow: 0 0 0 1px var(--border); }
