@@ -25,6 +25,7 @@
         <select id="exFormat">
           <option value="png">PNG (best for graphics)</option>
           <option value="jpeg">JPG (smaller file)</option>
+          <option value="webp">WEBP (smallest file)</option>
           <option value="pdf">PDF (print / multi-page)</option>
           <option value="svg">SVG (vector)</option>
           <option value="json">Layerly project (.json)</option>
@@ -34,7 +35,7 @@
           <option value="0.5">0.5×</option><option value="1" selected>1× (original)</option>
           <option value="2">2×</option><option value="3">3×</option>
         </select>
-        <label><input type="checkbox" id="exTransparent"> Transparent background (PNG)</label>
+        <label><input type="checkbox" id="exTransparent"> Transparent background (PNG, WEBP)</label>
         <label>Pages</label>
         <select id="exPages"><option value="all">All pages</option><option value="current">Current page</option></select>
         <div style="margin-top:12px"><button class="btn primary block" id="exGo">Download</button></div>

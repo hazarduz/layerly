@@ -1773,7 +1773,7 @@
   $('#exGo').onclick = async () => {
     const fmt = $('#exFormat').value;
     const scale = +$('#exScale').value;
-    const transparent = $('#exTransparent').checked && fmt === 'png';
+    const transparent = $('#exTransparent').checked && (fmt === 'png' || fmt === 'webp');
     saveCurrentPage();
     const idx = $('#exPages').value === 'current' ? [current] : pages.map((_, i) => i);
     exportMenu.hidden = true;
@@ -1804,7 +1804,11 @@
           files.push({ name: `${base}-${i + 1}.svg`, blob: new Blob([svg], { type: 'image/svg+xml' }) });
         } else {
           const url = await renderPage(json, { format: fmt, quality: 0.92, multiplier: scale, transparent });
-          files.push({ name: `${base}-${i + 1}.${fmt === 'jpeg' ? 'jpg' : 'png'}`, blob: await dataURLtoBlob(url) });
+          // Browsers that can't encode WEBP (e.g. Safari) silently return a PNG instead.
+          if (fmt === 'webp' && !url.startsWith('data:image/webp')) {
+            throw new Error('this browser can’t save WEBP images. Try Chrome, Edge or Firefox, or choose PNG');
+          }
+          files.push({ name: `${base}-${i + 1}.${fmt === 'jpeg' ? 'jpg' : fmt}`, blob: await dataURLtoBlob(url) });
         }
       }
       if (files.length === 1) download(URL.createObjectURL(files[0].blob), files[0].name.replace(/-1\./, '.'));
