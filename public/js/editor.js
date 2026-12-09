@@ -190,6 +190,7 @@
     $('#zoomLabel').textContent = `${Math.round(zoom * 100)}%`;
     canvas.calcOffset();
     canvas.renderAll();
+    if (typeof layoutCrop === 'function') layoutCrop();
   }
   function fitZoom() {
     const st = $('#stage');
@@ -367,6 +368,7 @@
   canvas.on('object:removed', () => { if (!loading) commit(); });
   canvas.on('object:modified', () => { commit(); updatePosFields(); });
   canvas.on('text:changed', () => commit());
+  canvas.on('mouse:dblclick', (e) => { if (e.target && e.target.type === 'image') startCrop(e.target); });
   canvas.on('selection:created', () => { renderProps(); highlightLayers(); });
   canvas.on('selection:updated', () => { renderProps(); highlightLayers(); });
   canvas.on('selection:cleared', () => { renderProps(); highlightLayers(); });
@@ -653,6 +655,147 @@
     img.setCoords();
     canvas.requestRenderAll();
   }
+
+  // ------------------------------------------------------------------ crop mode (double-click an image)
+  // Shows the whole image, dimmed outside its frame, like Canva. Drag the image to reposition it, drag its
+  // round handles to resize it, or drag the frame's corners to show more or less. Cropping never deletes
+  // pixels, so the hidden parts can always be brought back. Enter, Done or a click outside keeps the
+  // change; Escape cancels.
+  let cropMode = null;
+  const imgSize = (img) => [img.origW || img._element.naturalWidth || img.width, img.origH || img._element.naturalHeight || img.height];
+  function startCrop(img) {
+    if (cropMode) finishCrop(true);
+    if (readOnly || !img || img.type !== 'image' || img.locked) return;
+    const [ow, oh] = imgSize(img);
+    const fw = img.width * img.scaleX, fh = img.height * img.scaleY;
+    const iw = ow * img.scaleX, ih = oh * img.scaleY;
+    // Work in "display" space (as seen on the page, after flipping), centred on the image's centre.
+    const dL = (img.flipX ? img.cropR : img.cropL) || 0, dT = (img.flipY ? img.cropB : img.cropT) || 0;
+    const frame = { x: -fw / 2, y: -fh / 2, w: fw, h: fh };
+    const im = { x: frame.x - dL * iw, y: frame.y - dT * ih, w: iw, h: ih };
+    const saved = {};
+    ['cropL', 'cropR', 'cropT', 'cropB', 'scaleX', 'scaleY', 'left', 'top'].forEach((k) => { saved[k] = img[k]; });
+
+    const layer = document.createElement('div');
+    layer.className = 'crop-layer';
+    layer.innerHTML = `<div class="crop-root"><div class="crop-dim"><canvas></canvas></div><div class="crop-frame"></div>
+      ${[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => `<div class="crop-ih" data-h="img" data-sx="${x}" data-sy="${y}"></div><div class="crop-fh" data-h="frame" data-sx="${x}" data-sy="${y}"></div>`).join('')}</div>
+      <div class="crop-bar"><span>Drag to reposition · corners to resize</span><button class="btn" data-crop="cancel">Cancel</button><button class="btn primary" data-crop="done">Done</button></div>`;
+    document.body.appendChild(layer);
+    const copy = $('.crop-dim canvas', layer);
+    const el = img._element;
+    copy.width = el.naturalWidth || el.width;
+    copy.height = el.naturalHeight || el.height;
+    copy.getContext('2d').drawImage(el, 0, 0); // includes any filters
+    copy.style.transform = `scale(${img.flipX ? -1 : 1}, ${img.flipY ? -1 : 1})`;
+
+    cropMode = { img, ow, oh, frame, im, saved, center: img.getCenterPoint(), angle: img.angle || 0, layer, root: $('.crop-root', layer), changed: false };
+    canvas.discardActiveObject();
+    canvas.requestRenderAll();
+    layoutCrop();
+
+    const root = cropMode.root;
+    root.addEventListener('pointerdown', cropDrag);
+    root.addEventListener('dblclick', () => finishCrop(true));
+    $('.crop-bar', layer).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-crop]');
+      if (b) finishCrop(b.dataset.crop === 'done');
+    });
+  }
+  // Pointer position in the crop's local space (page units, unrotated, relative to the image centre).
+  function cropPoint(e) {
+    const c = cropMode, r = canvas.upperCanvasEl.getBoundingClientRect();
+    const p = fabric.util.rotatePoint(new fabric.Point((e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom), c.center, fabric.util.degreesToRadians(-c.angle));
+    return { x: p.x - c.center.x, y: p.y - c.center.y };
+  }
+  function cropDrag(e) {
+    const c = cropMode;
+    const h = e.target.closest('[data-h]');
+    if (!h && !e.target.closest('.crop-frame, .crop-dim')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const kind = h ? h.dataset.h : 'move', sx = h ? +h.dataset.sx : 0, sy = h ? +h.dataset.sy : 0;
+    const p0 = cropPoint(e), im0 = { ...c.im }, f = c.frame;
+    const aspect = im0.w / im0.h, MIN = 12 / zoom;
+    const move = (ev) => {
+      const p = cropPoint(ev), im = c.im;
+      if (kind === 'move') {
+        // Keep the frame covered by the image.
+        im.x = clamp(im0.x + p.x - p0.x, f.x + f.w - im.w, f.x);
+        im.y = clamp(im0.y + p.y - p0.y, f.y + f.h - im.h, f.y);
+      } else if (kind === 'img') {
+        // Resize from the opposite corner, keeping the image's proportions and the frame covered.
+        const ax = sx > 0 ? im0.x : im0.x + im0.w, ay = sy > 0 ? im0.y : im0.y + im0.h;
+        const minW = Math.max(sx * ((sx > 0 ? f.x + f.w : f.x) - ax), sy * ((sy > 0 ? f.y + f.h : f.y) - ay) * aspect, 1);
+        const w = Math.max(sx * (p.x - ax), sy * (p.y - ay) * aspect, minW);
+        Object.assign(im, { w, h: w / aspect, x: sx > 0 ? ax : ax - w, y: sy > 0 ? ay : ay - w / aspect });
+      } else {
+        // Move a frame corner, staying inside the image.
+        if (sx < 0) { const r = f.x + f.w; f.x = clamp(p.x, im.x, r - MIN); f.w = r - f.x; } else f.w = clamp(p.x, f.x + MIN, im.x + im.w) - f.x;
+        if (sy < 0) { const b = f.y + f.h; f.y = clamp(p.y, im.y, b - MIN); f.h = b - f.y; } else f.h = clamp(p.y, f.y + MIN, im.y + im.h) - f.y;
+      }
+      c.changed = true;
+      applyCropState();
+      layoutCrop();
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+  // Show the crop-mode state live on the page.
+  function applyCropState() {
+    const { img, ow, oh, frame: f, im, center, angle } = cropMode;
+    let L = (f.x - im.x) / im.w, R = (im.x + im.w - f.x - f.w) / im.w, T = (f.y - im.y) / im.h, B = (im.y + im.h - f.y - f.h) / im.h;
+    if (img.flipX) [L, R] = [R, L];
+    if (img.flipY) [T, B] = [B, T];
+    [L, R, T, B] = [L, R, T, B].map((v) => Math.max(0, v));
+    img.set({ cropL: L, cropR: R, cropT: T, cropB: B, scaleX: im.w / ow, scaleY: im.h / oh,
+      cropX: ow * L, cropY: oh * T, width: Math.max(1, ow * (1 - L - R)), height: Math.max(1, oh * (1 - T - B)) });
+    const mid = fabric.util.rotatePoint(new fabric.Point(center.x + f.x + f.w / 2, center.y + f.y + f.h / 2), center, fabric.util.degreesToRadians(angle));
+    img.setPositionByOrigin(mid, 'center', 'center');
+    applyMask(img);
+    img.setCoords();
+  }
+  function layoutCrop() {
+    const c = cropMode;
+    if (!c) return;
+    const st = $('#stage'), sr = st.getBoundingClientRect(), cr = canvas.upperCanvasEl.getBoundingClientRect();
+    Object.assign(c.layer.style, { left: `${sr.left}px`, top: `${sr.top}px`, width: `${st.clientWidth}px`, height: `${st.clientHeight}px` });
+    Object.assign(c.root.style, { left: `${cr.left - sr.left + c.center.x * zoom}px`, top: `${cr.top - sr.top + c.center.y * zoom}px`, transform: `rotate(${c.angle}deg)` });
+    const box = (r, el) => Object.assign(el.style, { left: `${r.x * zoom}px`, top: `${r.y * zoom}px`, width: `${r.w * zoom}px`, height: `${r.h * zoom}px` });
+    const { im, frame: f } = c, dim = $('.crop-dim', c.root);
+    box(im, dim);
+    box(f, $('.crop-frame', c.root));
+    // Cut the frame out of the dimmed copy so the real (live) image shows through it.
+    const x0 = (f.x - im.x) * zoom, y0 = (f.y - im.y) * zoom, x1 = x0 + f.w * zoom, y1 = y0 + f.h * zoom;
+    dim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px, ${x0}px ${y0}px)`;
+    $$('[data-h]', c.root).forEach((h) => {
+      const r = h.dataset.h === 'img' ? im : f;
+      h.style.left = `${(+h.dataset.sx < 0 ? r.x : r.x + r.w) * zoom}px`;
+      h.style.top = `${(+h.dataset.sy < 0 ? r.y : r.y + r.h) * zoom}px`;
+    });
+  }
+  function finishCrop(keep) {
+    const c = cropMode;
+    if (!c) return;
+    cropMode = null;
+    c.layer.remove();
+    const { img, ow, oh } = c;
+    if (!keep && c.changed) {
+      const sv = c.saved;
+      img.set({ ...sv, cropX: ow * (sv.cropL || 0), cropY: oh * (sv.cropT || 0),
+        width: Math.max(1, ow * (1 - (sv.cropL || 0) - (sv.cropR || 0))), height: Math.max(1, oh * (1 - (sv.cropT || 0) - (sv.cropB || 0))) });
+      applyMask(img);
+      img.setCoords();
+    }
+    if (canvas.getObjects().includes(img)) canvas.setActiveObject(img);
+    canvas.requestRenderAll();
+    if (keep && c.changed) canvas.fire('object:modified', { target: img });
+    renderProps();
+  }
+  document.addEventListener('pointerdown', (e) => { if (cropMode && !cropMode.layer.contains(e.target)) finishCrop(true); }, true);
+  window.addEventListener('resize', layoutCrop);
+  $('#stage').addEventListener('scroll', layoutCrop);
 
   // ------------------------------------------------------------------ text effects
   const EFFECTS = ['none', 'shadow', 'lift', 'hollow', 'outline', 'neon', 'echo', 'glitch', 'background'];
@@ -1449,6 +1592,7 @@
         <div class="label" style="font-weight:400">Pixelate</div>${slider('f_pixelate', 0, 40, 1, v.pixelate)}
         <div class="row" style="margin-top:6px"><button class="btn icon ${v.grayscale ? 'active' : ''}" data-act="ftoggle" data-v="grayscale">B&amp;W</button><button class="btn icon ${v.sepia ? 'active' : ''}" data-act="ftoggle" data-v="sepia">Sepia</button><button class="btn icon ${v.invert ? 'active' : ''}" data-act="ftoggle" data-v="invert">Invert</button></div></div>
       <div class="group"><div class="label">Crop</div>
+        <button class="btn block" data-act="cropMode" style="margin-bottom:6px" title="Or double-click the image">Adjust crop…</button>
         ${[['cropL', 'Left'], ['cropR', 'Right'], ['cropT', 'Top'], ['cropB', 'Bottom']].map(([k, l]) => `<div class="label" style="font-weight:400">${l}</div>${slider(k, 0, 0.45, 0.01, o[k] || 0, pct)}`).join('')}</div>
       <div class="group"><div class="label">Shape mask</div><div class="effects">${['none', 'rounded', 'circle'].map((m) => `<button data-act="mask" data-v="${m}" class="${(o.mask || 'none') === m ? 'active' : ''}">${m[0].toUpperCase()}${m.slice(1)}</button>`).join('')}</div>
         ${o.mask === 'rounded' ? `<div class="label" style="font-weight:400;margin-top:6px">Corner radius</div>${slider('maskRadius', 0, Math.round(Math.min(o.getScaledWidth(), o.getScaledHeight()) / 2), 1, round(o.maskRadius ?? Math.min(o.getScaledWidth(), o.getScaledHeight()) * 0.08))}` : ''}</div>
@@ -1709,6 +1853,7 @@
         return;
       }
       case 'setBg': setBackgroundImage(o.getSrc()); canvas.remove(o); break;
+      case 'cropMode': startCrop(o); return;
       case 'chartType': replaceGroup(o, makeChart(v, o.chartData, o.chartColors || CHART_COLORS)); return;
       case 'chartUpdate': replaceGroup(o, makeChart(o.chartType, $('#chartEdit').value, o.chartColors || CHART_COLORS)); return;
       case 'pageDup': duplicatePage(); return;
@@ -1917,6 +2062,10 @@
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === 's') { e.preventDefault(); save(); return; }
+    if (cropMode) {
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); finishCrop(e.key === 'Enter'); }
+      return;
+    }
     if (readOnly) return;
     const o = active();
     if (o && o.isEditing && mod && ['b', 'i', 'u'].includes(k)) {
