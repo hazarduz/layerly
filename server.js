@@ -16,8 +16,9 @@ const TRUST_PROXY = process.env.TRUST_PROXY || '';
 const DESIGNS_DIR = path.join(DATA_DIR, 'designs');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const BRAND_DIR = path.join(DATA_DIR, 'brand');
+const PREFS_DIR = path.join(DATA_DIR, 'prefs');
 const LEGACY_BRAND_FILE = path.join(DATA_DIR, 'brand.json');
-for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR, BRAND_DIR]) fs.mkdirSync(d, { recursive: true });
+for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR, BRAND_DIR, PREFS_DIR]) fs.mkdirSync(d, { recursive: true });
 
 // When started as root (e.g. in Docker) with PUID/PGID set, give the data folder to that
 // user and drop root privileges, so a bind-mounted folder is always writable.
@@ -56,6 +57,7 @@ app.use(express.json({ limit: '50mb' }));
 const designPath = (id) => path.join(DESIGNS_DIR, `${id}.json`);
 const uploadsIndex = path.join(DATA_DIR, 'uploads.json');
 const brandPath = (userId) => path.join(BRAND_DIR, `${userId}.json`);
+const prefsPath = (userId) => path.join(PREFS_DIR, `${userId}.json`);
 const allDesigns = () => fs.readdirSync(DESIGNS_DIR)
   .filter((f) => f.endsWith('.json'))
   .map((f) => readJSON(path.join(DESIGNS_DIR, f), null))
@@ -83,6 +85,7 @@ auth.setHooks({
     for (const u of index) if (u.ownerId === user.id) fs.rmSync(path.join(UPLOADS_DIR, path.basename(u.file)), { force: true });
     writeJSON(uploadsIndex, index.filter((u) => u.ownerId !== user.id));
     fs.rmSync(brandPath(user.id), { force: true });
+    fs.rmSync(prefsPath(user.id), { force: true });
     for (const d of allDesigns()) {
       if (d.shares && d.shares[user.id]) { delete d.shares[user.id]; writeJSON(designPath(d.id), d); }
     }
@@ -450,6 +453,18 @@ app.get('/settings', auth.requirePage, page('settings.html'));
 app.get('/account', (req, res) => res.redirect('/settings'));
 app.get('/login', (req, res, next) => (req.user ? res.redirect('/') : next()), page('login.html'));
 app.get('/invite/:code', page('login.html'));
+// ---------- Preferences (per person, e.g. the home page's section order) ----------
+const HOME_SECTIONS = ['presets', 'designs', 'shared', 'templates'];
+const pickSections = (v) => [...new Set((Array.isArray(v) ? v : []).filter((k) => HOME_SECTIONS.includes(k)))];
+app.get('/api/prefs', (req, res) => res.json(readJSON(prefsPath(req.user.id), {})));
+app.put('/api/prefs/home', (req, res) => {
+  const b = req.body || {};
+  const prefs = readJSON(prefsPath(req.user.id), {});
+  prefs.home = { order: pickSections(b.order), collapsed: pickSections(b.collapsed) };
+  writeJSON(prefsPath(req.user.id), prefs);
+  res.json(prefs.home);
+});
+
 // ---------- Updates (admins) ----------
 const updates = updater.createUpdater(DATA_DIR);
 const asyncRoute = (fn) => (req, res) => fn(req, res).catch((e) => res.status(e.status && e.status < 500 ? e.status : 502).json({ error: e.message }));

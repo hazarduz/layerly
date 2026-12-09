@@ -208,6 +208,8 @@
 
   $('#search').addEventListener('input', (e) => {
     query = e.target.value.trim().toLowerCase();
+    // Closed sections open while searching, so no results are hidden.
+    $('#homeSections').classList.toggle('searching', !!query);
     renderDesigns();
     renderTemplates();
   });

@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.3.0] - 2026-12-09
+
+- Tidy up your home page: click a section's title (Start a new design, Your designs, Shared with you, Starter Templates) to close or open it, and drag the **⋮⋮** handle or use the **↑ ↓** buttons next to it to change the order. Layerly remembers your layout on your account, so it's the same on every device. While you search, closed sections open so no results are hidden.
+
 ## [0.2.0] - 2026-12-09
 
 - **Update Now**: Layerly tells admins when a new version is out, shows what changed, and installs it in one click when the Docker socket is shared with it (see the README). Otherwise it shows how to redeploy. Settings → Updates checks on demand.

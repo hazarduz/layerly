@@ -1,6 +1,6 @@
 {
   "name": "layerly",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Self-hosted online design editor (Canva-style)",
   "main": "server.js",
   "scripts": {

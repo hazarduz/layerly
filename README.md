@@ -12,6 +12,7 @@ business cards and more in the browser. Everything stays on your own server.
 - 12 built-in templates that adapt to any page size
 - Your designs, with thumbnails, search, rename, duplicate and delete
 - Designs other people shared with you, with who owns them and whether you can view or edit
+- Close, open and reorder the home page sections (click a title; drag the ⋮⋮ handle or use ↑ ↓). Your layout is saved to your account, so it follows you to other devices
 
 **Editor**
 - Drag-and-drop canvas with smart guides that snap to the page and to other elements
