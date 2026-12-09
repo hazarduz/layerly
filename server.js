@@ -446,7 +446,16 @@ app.use('/vendor/fabric.min.js', (req, res) => res.sendFile(require.resolve('fab
 app.use('/vendor/jspdf.umd.min.js', (req, res) => res.sendFile(require.resolve('jspdf/dist/jspdf.umd.min.js')));
 app.use('/vendor/jszip.min.js', (req, res) => res.sendFile(require.resolve('jszip/dist/jszip.min.js')));
 app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
-const page = (name) => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
+// Pages link their own CSS and JS with ?v=<version>, so after an update browsers fetch the new
+// files instead of mixing a new page with old cached styles.
+const pageCache = {};
+const page = (name) => (req, res) => {
+  if (!pageCache[name]) {
+    pageCache[name] = fs.readFileSync(path.join(__dirname, 'public', name), 'utf8')
+      .replace(/((?:href|src)="\/(?:css|js)\/[^"?]+)"/g, `$1?v=${updater.VERSION}"`);
+  }
+  res.type('html').set('Cache-Control', 'no-cache').send(pageCache[name]);
+};
 app.get('/', auth.requirePage, page('index.html'));
 app.get('/editor/:id', auth.requirePage, page('editor.html'));
 app.get('/settings', auth.requirePage, page('settings.html'));
@@ -477,7 +486,11 @@ app.post('/api/update/apply', auth.requireAdmin, asyncRoute(async (req, res) => 
 }));
 
 app.get(['/index.html', '/editor.html', '/settings.html', '/login.html'], (req, res) => res.redirect('/'));
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: false,
+  // Always check for a newer copy (a quick "not modified" when nothing changed).
+  setHeaders: (res, file) => { if (/\.(css|js|html)$/.test(file)) res.set('Cache-Control', 'no-cache'); },
+}));
 
 app.use((err, req, res, next) => {
   console.error(err);

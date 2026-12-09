@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.3.1] - 2026-12-09
+
+- A cleaner home page: section titles now have a small arrow to close or open them, and one **Reorder** button above the sections turns them into cards you drag into place (or move with the arrows). Press **Done** to keep the order.
+- After an update, your browser now always loads Layerly's new look straight away instead of mixing in old saved copies of its styles.
+
 ## [0.3.0] - 2026-12-09
 
 - Tidy up your home page: click a section's title (Start a new design, Your designs, Shared with you, Starter Templates) to close or open it, and drag the **⋮⋮** handle or use the **↑ ↓** buttons next to it to change the order. Layerly remembers your layout on your account, so it's the same on every device. While you search, closed sections open so no results are hidden.

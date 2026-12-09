@@ -66,24 +66,41 @@ input[type=color]::-webkit-color-swatch { border-radius: 5px; border: none; }
 .hero input::placeholder { color: #8a8fa3; }
 .section { margin: 0 32px 34px; }
 .section h2 { font-size: 18px; margin: 0 0 14px; }
-/* Collapsible, reorderable home page sections */
-.sec-head { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
-.sec-head h2 { margin: 0; }
-.sec-toggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 2px 6px 2px 2px; margin-left: -2px; border-radius: 8px; color: var(--text); }
-.sec-toggle:hover { background: #eceef5; }
-.sec-chev { color: var(--muted); transition: transform .15s; }
+/* Home page sections: close/open by the title, reorder with the Reorder button */
+.home-tools { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: -12px 32px 8px; min-height: 34px; }
+.home-tools-hint { color: var(--muted); font-size: 13px; }
+.pill-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600;
+  padding: 7px 12px; border-radius: 999px; transition: background .15s, color .15s; }
+.pill-btn:hover { background: #e9eaf2; color: var(--text); }
+.pill-btn[aria-pressed="true"] { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(124, 58, 237, .3); }
+.sec-head { display: flex; align-items: center; gap: 4px; margin: 0 0 14px; }
+.sec-toggle { appearance: none; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; color: var(--text); cursor: pointer; border-radius: 6px; }
+.sec-toggle h2 { margin: 0; }
+.sec-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sec-chev { color: #a0a4b6; transition: transform .2s ease, color .15s; }
+.sec-toggle:hover .sec-chev { color: var(--text); }
 .section.collapsed .sec-chev { transform: rotate(-90deg); }
 .section.collapsed .sec-head { margin-bottom: 0; }
 .section.collapsed > .sec-body { display: none; }
 #homeSections.searching .section.collapsed > .sec-body { display: block; }
 #homeSections.searching .section.collapsed .sec-head { margin-bottom: 14px; }
-.sec-tools { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity .12s; }
-.sec-head:hover .sec-tools, .sec-tools:focus-within { opacity: 1; }
-@media (hover: none) { .sec-tools { opacity: 1; } }
-.sec-move { border: none; background: none; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 1; }
-.sec-move:hover { background: #eceef5; color: var(--text); }
-.sec-grip { cursor: grab; color: var(--muted); padding: 2px 6px; letter-spacing: -2px; user-select: none; font-size: 15px; }
-.section.dragging { opacity: .45; }
+.sec-grip, .sec-move-btns { display: none; }
+/* Reorder mode: each section becomes a slim card you can drag */
+#homeSections.reordering .section { margin-bottom: 10px; }
+#homeSections.reordering .sec-body { display: none !important; }
+#homeSections.reordering .sec-head { margin: 0; padding: 12px 12px 12px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(20, 22, 40, .05); cursor: grab; transition: box-shadow .15s, transform .15s; }
+#homeSections.reordering .sec-head:hover { box-shadow: var(--shadow); }
+#homeSections.reordering .sec-grip { display: block; color: #a0a4b6; flex: none; margin-right: 6px; }
+#homeSections.reordering .sec-chev { display: none; }
+#homeSections.reordering .sec-toggle { pointer-events: none; }
+#homeSections.reordering .sec-toggle h2 { font-size: 16px; }
+#homeSections.reordering .sec-move-btns { display: inline-flex; gap: 4px; margin-left: auto; }
+.sec-move { appearance: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.sec-move:hover:not(:disabled) { background: #eef0f6; color: var(--text); }
+.sec-move:disabled { opacity: .3; cursor: default; }
+.section.dragging .sec-head { opacity: .5; box-shadow: none; transform: scale(.98); }
 .preset-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
 .preset {
   flex: 0 0 auto; width: 128px; border: none; background: none; text-align: center; padding: 0; font-size: 13px;
