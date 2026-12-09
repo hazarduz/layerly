@@ -30,7 +30,7 @@ business cards and more in the browser. Everything stays on your own server.
 - Group and ungroup, align and distribute, flip, bring forward and send back, exact position, size and rotation
 - Undo and redo for each page, copy and paste (also between designs), right-click menu, keyboard shortcuts
 - Resize a design, with an option to make a resized copy (like Magic Resize)
-- Download as PNG or WEBP (with transparent background), JPG, PDF (multi-page), SVG, or a `.json` project file you can import again. Choose 0.5× to 3× resolution. Several pages download as a ZIP
+- **Download Now** saves the design in one click with the default settings (WEBP, original size, all pages). **Download Options** lets you choose: PNG or WEBP (with transparent background), JPG, PDF (multi-page), SVG, or a `.json` project file you can import again. Choose 0.5× to 3× resolution. Several pages download as a ZIP
 - Present mode: full-screen slideshow
 - Autosave
 

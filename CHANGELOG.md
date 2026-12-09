@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.4.0] - 2026-12-09
+
+- New **Download Now** button in the editor: one click saves your design with the default settings (WEBP at original size, all pages; PNG in Safari), however you last set the download options.
+- The old **Download** button is now called **Download Options** and works exactly as before, for choosing the file type, size, transparency and pages.
+
 ## [0.3.2] - 2026-12-09
 
 - Layerly now checks for updates every time an admin opens or refreshes the home page or Settings, and every 30 minutes while it's open, so a new version shows up straight away. **Update Later** closes the window until the next time you open Layerly.

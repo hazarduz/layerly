@@ -1955,17 +1955,24 @@
   const dataURLtoBlob = async (url) => (await fetch(url)).blob();
 
   // WEBP is the default download format. Browsers that can't encode it (e.g. Safari) start on PNG instead.
-  {
+  const DEFAULT_FORMAT = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 1;
-    if (!c.toDataURL('image/webp').startsWith('data:image/webp')) $('#exFormat').value = 'png';
-  }
-  $('#exGo').onclick = async () => {
-    const fmt = $('#exFormat').value;
-    const scale = +$('#exScale').value;
-    const transparent = $('#exTransparent').checked && (fmt === 'png' || fmt === 'webp');
+    return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'webp' : 'png';
+  })();
+  $('#exFormat').value = DEFAULT_FORMAT;
+  $('#quickDlBtn').title = `Download ${DEFAULT_FORMAT.toUpperCase()} at original size (all pages)`;
+
+  // "Download Options" uses the choices in its menu; "Download Now" always uses the defaults.
+  $('#exGo').onclick = () => runExport({
+    fmt: $('#exFormat').value, scale: +$('#exScale').value, transparent: $('#exTransparent').checked, which: $('#exPages').value,
+  });
+  $('#quickDlBtn').onclick = () => runExport({ fmt: DEFAULT_FORMAT, scale: 1, transparent: false, which: 'all' });
+
+  async function runExport({ fmt, scale, transparent: wantTransparent, which }) {
+    const transparent = wantTransparent && (fmt === 'png' || fmt === 'webp');
     saveCurrentPage();
-    const idx = $('#exPages').value === 'current' ? [current] : pages.map((_, i) => i);
+    const idx = which === 'current' ? [current] : pages.map((_, i) => i);
     exportMenu.hidden = true;
     const base = safeName();
     toast('Preparing download…', 1500);
@@ -2011,7 +2018,7 @@
       console.error(err);
       toast(`Export failed: ${err.message}`, 4000);
     }
-  };
+  }
   $('#importJsonBtn').onclick = () => $('#importJson').click();
   $('#importJson').onchange = async (e) => {
     const f = e.target.files[0];
