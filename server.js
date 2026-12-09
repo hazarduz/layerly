@@ -466,6 +466,12 @@ app.get('/invite/:code', page('login.html'));
 const HOME_SECTIONS = ['presets', 'designs', 'shared', 'templates'];
 const pickSections = (v) => [...new Set((Array.isArray(v) ? v : []).filter((k) => HOME_SECTIONS.includes(k)))];
 app.get('/api/prefs', (req, res) => res.json(readJSON(prefsPath(req.user.id), {})));
+app.put('/api/prefs/updates', auth.requireAdmin, (req, res) => {
+  const prefs = readJSON(prefsPath(req.user.id), {});
+  prefs.updates = { autoCheck: !(req.body && req.body.autoCheck === false) };
+  writeJSON(prefsPath(req.user.id), prefs);
+  res.json(prefs.updates);
+});
 app.put('/api/prefs/home', (req, res) => {
   const b = req.body || {};
   const prefs = readJSON(prefsPath(req.user.id), {});

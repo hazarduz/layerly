@@ -389,6 +389,7 @@
 
   // ---------------- updates (admins) ----------------
   async function loadUpdates() {
+    api('/api/prefs').then((p) => { $('#updAuto').checked = !(p.updates && p.updates.autoCheck === false); }).catch(() => {});
     try {
       const st = await window.LayerlyUpdates.status();
       $('#updVersion').innerHTML = `You're running <b>Layerly v${esc(st.version)}</b>. Releases come from GitHub.`;
@@ -401,6 +402,12 @@
       }
     } catch (e) { $('#updVersion').textContent = e.message; }
   }
+  $('#updAuto').onchange = async (e) => {
+    try {
+      await window.LayerlyUpdates.setAuto(e.target.checked);
+      flash($('#updMsg'), e.target.checked ? 'Layerly will check for updates automatically.' : 'Automatic update checks are off. Use Check now any time.');
+    } catch (err) { msg($('#updMsg'), err.message, false); }
+  };
   $('#updCheck').onclick = async () => {
     const b = $('#updCheck');
     b.disabled = true;
@@ -421,6 +428,7 @@
     $('#roleDesc').textContent = me.role === 'admin' ? 'You are an admin: you can invite friends and manage accounts under People & invites.' : 'Change your password here.';
     $('#peopleTab').hidden = me.role !== 'admin';
     $('#updatesTab').hidden = me.role !== 'admin';
+    if (me.role === 'admin') window.LayerlyUpdates.auto();
     showTab();
   })();
 })();

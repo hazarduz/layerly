@@ -126,9 +126,12 @@ Cloudflare Tunnel) and set `TRUST_PROXY=1`. Without HTTPS, passwords travel unen
 
 ### Updates
 
-When an admin opens Layerly, it checks GitHub for a newer release. If there is one, it shows the
-notes for every release since your version, with **Update Later** (asks again the next day) and
-**Update Now**. **Settings → Updates** shows your version and checks on demand.
+Each time an admin opens or refreshes Layerly's home page or Settings (and every 30 minutes while
+it's open), it checks GitHub for a newer release. If there is one, it shows the notes for every
+release since your version, with **Update Later** (asks again next time) and **Update Now**.
+**Settings → Updates** shows your version, has **Check now**, and can switch automatic checks off.
+Checks use GitHub's "not modified" answers, which don't count towards its limit of 60 checks an
+hour per network.
 
 **Update Now** installs the update for you, as long as the stack shares the Docker socket with
 Layerly (the provided `docker-compose.yml` does):

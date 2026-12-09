@@ -137,7 +137,9 @@
           <h2>Updates</h2>
           <p class="desc" id="updVersion">Checking…</p>
           <p class="desc" id="updMode"></p>
-          <div class="form-row"><button class="btn primary" id="updCheck">Check for updates</button></div>
+          <label class="switch-row"><input type="checkbox" id="updAuto" checked><span class="switch" aria-hidden="true"></span>
+            <span><b>Check for updates automatically</b><br><span class="desc">Each time an admin opens Layerly, and every 30 minutes while it's open.</span></span></label>
+          <div class="form-row"><button class="btn primary" id="updCheck">Check now</button></div>
           <p class="msg" id="updMsg"></p>
           <p class="desc" id="updLast"></p>
         </section>

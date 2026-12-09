@@ -53,20 +53,13 @@
       <div class="upd-foot"><button class="btn upd-later">Update Later</button>
         <button class="btn primary upd-now">${DOWNLOAD} Update Now</button></div></div>`;
     document.body.appendChild(back);
-    back.addEventListener('click', (e) => { if (e.target === back && !back.querySelector('.upd-now[disabled]')) later(r.latest.version); });
-    back.querySelector('.upd-later').onclick = () => later(r.latest.version);
+    back.addEventListener('click', (e) => { if (e.target === back && !back.querySelector('.upd-now[disabled]')) later(); });
+    back.querySelector('.upd-later').onclick = later;
     back.querySelector('.upd-now').onclick = () => apply(r.latest.version, r.mode);
   }
 
-  // "Update Later" waits a day before asking again about the same version.
-  const SNOOZE = 'layerly.updateSnooze';
-  function later(version) {
-    localStorage.setItem(SNOOZE, JSON.stringify({ version, until: Date.now() + 24 * 3600 * 1000 }));
-    close();
-  }
-  const snoozed = (version) => {
-    try { const s = JSON.parse(localStorage.getItem(SNOOZE)); return s && s.version === version && Date.now() < s.until; } catch { return false; }
-  };
+  // "Update Later" just closes the window: Layerly asks again the next time the page loads.
+  const later = () => close();
 
   // Reloads the page once the server reports the new version (i.e. it has been redeployed).
   function waitForVersion(version, minutes) {
@@ -125,12 +118,27 @@
     } catch (e) { fail(e.message); }
   }
 
-  /** silent: only show the window for a new version (and not while snoozed); returns the check result. */
-  async function check({ silent = false, force = false } = {}) {
+  /** Asks the server (which asks GitHub) and shows the window if there's a newer version. */
+  async function check({ force = false } = {}) {
     const r = await api(`/api/update/check${force ? '?force=1' : ''}`);
-    if (r.latest && !(silent && snoozed(r.latest.version))) show(r);
+    if (r.latest && !back) show(r);
     return r;
   }
 
-  window.LayerlyUpdates = { check, status: () => api('/api/update/status') };
+  // Automatic checks for admins (on unless switched off in Settings → Updates): when the page
+  // loads, and every 30 minutes while it stays open.
+  async function auto() {
+    const prefs = await api('/api/prefs').catch(() => ({}));
+    if (prefs.updates && prefs.updates.autoCheck === false) return;
+    const run = () => { if (!document.hidden) check().catch(() => {}); };
+    run();
+    setInterval(run, 30 * 60000);
+  }
+
+  window.LayerlyUpdates = {
+    check,
+    auto,
+    status: () => api('/api/update/status'),
+    setAuto: (on) => api('/api/prefs/updates', { method: 'PUT', body: JSON.stringify({ autoCheck: on }) }),
+  };
 })();

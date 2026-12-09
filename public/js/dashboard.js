@@ -75,7 +75,7 @@
   api('/api/auth/state').then(({ user }) => {
     if (!user) return;
     // Admins are told about new versions when they open Layerly.
-    if (user.role === 'admin' && window.LayerlyUpdates) window.LayerlyUpdates.check({ silent: true }).catch(() => {});
+    if (user.role === 'admin' && window.LayerlyUpdates) window.LayerlyUpdates.auto();
     const btn = $('#userBtn');
     btn.textContent = user.username[0].toUpperCase();
     btn.title = user.username;

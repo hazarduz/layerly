@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.3.2] - 2026-12-09
+
+- Layerly now checks for updates every time an admin opens or refreshes the home page or Settings, and every 30 minutes while it's open, so a new version shows up straight away. **Update Later** closes the window until the next time you open Layerly.
+- Settings → Updates has a switch to turn automatic update checks off, and **Check now** to check any time.
+
 ## [0.3.1] - 2026-12-09
 
 - A cleaner home page: section titles now have a small arrow to close or open them, and one **Reorder** button above the sections turns them into cards you drag into place (or move with the arrows). Press **Done** to keep the order.
