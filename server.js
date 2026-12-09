@@ -6,6 +6,8 @@ const path = require('path');
 const fs = require('fs');
 const { readJSON, writeJSON, newId, isId } = require('./lib/store');
 const { createAuth } = require('./lib/auth');
+const { hasDocker, SOCKET } = require('./lib/docker');
+const updater = require('./lib/updater');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -29,7 +31,10 @@ if (process.getuid && process.getuid() === 0 && process.env.PUID) {
     if (st.isDirectory()) for (const f of fs.readdirSync(p)) chownTree(path.join(p, f));
   };
   chownTree(DATA_DIR);
-  process.setgroups([gid]);
+  const groups = [gid];
+  // Keep access to the Docker socket (for one-click updates) through its group.
+  try { if (hasDocker()) groups.push(fs.statSync(SOCKET).gid); } catch { /* no socket */ }
+  process.setgroups([...new Set(groups)]);
   process.setgid(gid);
   process.setuid(uid);
   console.log(`Running as ${uid}:${gid}`);
@@ -445,6 +450,17 @@ app.get('/settings', auth.requirePage, page('settings.html'));
 app.get('/account', (req, res) => res.redirect('/settings'));
 app.get('/login', (req, res, next) => (req.user ? res.redirect('/') : next()), page('login.html'));
 app.get('/invite/:code', page('login.html'));
+// ---------- Updates (admins) ----------
+const updates = updater.createUpdater(DATA_DIR);
+const asyncRoute = (fn) => (req, res) => fn(req, res).catch((e) => res.status(e.status && e.status < 500 ? e.status : 502).json({ error: e.message }));
+app.get('/api/update/check', auth.requireAdmin, asyncRoute(async (req, res) => {
+  res.json(await updater.checkForUpdate({ force: req.query.force === '1' }));
+}));
+app.get('/api/update/status', auth.requireAdmin, asyncRoute(async (req, res) => res.json(await updates.status())));
+app.post('/api/update/apply', auth.requireAdmin, asyncRoute(async (req, res) => {
+  res.json(await updates.apply(String((req.body && req.body.version) || '')));
+}));
+
 app.get(['/index.html', '/editor.html', '/settings.html', '/login.html'], (req, res) => res.redirect('/'));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
@@ -458,8 +474,10 @@ app.use((err, req, res, next) => {
     .catch((e) => { console.error(`Could not create admin from LAYERLY_ADMIN_USERNAME/PASSWORD: ${e.message}`); return null; });
   if (admin) console.log(`Created admin account "${admin.username}"`);
   app.listen(PORT, () => {
-    console.log(`Layerly running at http://localhost:${PORT}`);
+    console.log(`Layerly v${updater.VERSION} running at http://localhost:${PORT} (updates: ${updater.mode() === 'docker' ? 'one-click' : 'by redeploying'})`);
     console.log(`Data directory: ${DATA_DIR}`);
     if (!auth.hasUsers()) console.log('No accounts yet: open the app in your browser to create the admin account.');
+    // Tidy up after a one-click update (the helper finishes after this container has started).
+    setTimeout(() => updates.collectHelpers().catch(() => {}), 20000);
   });
 })();

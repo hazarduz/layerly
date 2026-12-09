@@ -21,6 +21,7 @@
       <a href="#brand" data-tab="brand">Brand kit</a>
       <a href="#sharing" data-tab="sharing">Sharing</a>
       <a href="#people" data-tab="people" id="peopleTab" hidden>People &amp; invites</a>
+      <a href="#updates" data-tab="updates" id="updatesTab" hidden>Updates</a>
     </nav>
 
     <main class="settings-main">
@@ -129,9 +130,22 @@
           <p class="msg" id="addMsg"></p>
         </section>
       </div>
+
+      <!-- ============ Updates (admins) ============ -->
+      <div data-pane="updates" hidden>
+        <section class="panel">
+          <h2>Updates</h2>
+          <p class="desc" id="updVersion">Checking…</p>
+          <p class="desc" id="updMode"></p>
+          <div class="form-row"><button class="btn primary" id="updCheck">Check for updates</button></div>
+          <p class="msg" id="updMsg"></p>
+          <p class="desc" id="updLast"></p>
+        </section>
+      </div>
     </main>
   </div>
   <script src="/js/share.js"></script>
+  <script src="/js/updates.js"></script>
   <script src="/js/settings.js"></script>
 </body>
 </html>

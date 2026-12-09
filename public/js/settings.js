@@ -27,10 +27,10 @@
   const loaded = {};
   function showTab() {
     let tab = location.hash.slice(1) || 'account';
-    if (!document.querySelector(`[data-pane="${tab}"]`) || (tab === 'people' && me.role !== 'admin')) tab = 'account';
+    if (!document.querySelector(`[data-pane="${tab}"]`) || (['people', 'updates'].includes(tab) && me.role !== 'admin')) tab = 'account';
     document.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
     document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
-    if (!loaded[tab]) { loaded[tab] = true; ({ brand: loadBrandKit, sharing: loadSharing, people: loadPeople }[tab] || (() => {}))(); }
+    if (!loaded[tab]) { loaded[tab] = true; ({ brand: loadBrandKit, sharing: loadSharing, people: loadPeople, updates: loadUpdates }[tab] || (() => {}))(); }
   }
   window.addEventListener('hashchange', showTab);
 
@@ -387,6 +387,30 @@
     if (a === 'revoke' && confirm('Revoke this invite link?')) { await api(`/api/admin/invites/${encodeURIComponent(code)}`, { method: 'DELETE' }); loadInvites(); }
   });
 
+  // ---------------- updates (admins) ----------------
+  async function loadUpdates() {
+    try {
+      const st = await window.LayerlyUpdates.status();
+      $('#updVersion').innerHTML = `You're running <b>Layerly v${esc(st.version)}</b>. Releases come from GitHub.`;
+      $('#updMode').innerHTML = st.mode === 'docker'
+        ? 'One-click updates are on: <b>Update Now</b> downloads the new version and restarts Layerly for you.'
+        : 'One-click updates are off, so <b>Update Now</b> shows how to redeploy. To turn them on, add <code>- /var/run/docker.sock:/var/run/docker.sock</code> under <code>volumes:</code> in your stack and redeploy.';
+      const last = st.last;
+      if (last && last.finishedAt) {
+        $('#updLast').textContent = `Last update: ${last.ok ? 'succeeded' : 'failed'} on ${new Date(last.finishedAt).toLocaleString('en-GB')}. ${last.message || ''}`;
+      }
+    } catch (e) { $('#updVersion').textContent = e.message; }
+  }
+  $('#updCheck').onclick = async () => {
+    const b = $('#updCheck');
+    b.disabled = true;
+    try {
+      const r = await window.LayerlyUpdates.check({ force: true });
+      if (!r.latest) flash($('#updMsg'), `You're on the latest version (v${r.current}).`);
+    } catch (e) { msg($('#updMsg'), `Couldn't check for updates: ${e.message}`, false); }
+    b.disabled = false;
+  };
+
   // ---------------- start ----------------
   (async () => {
     const state = await api('/api/auth/state');
@@ -396,6 +420,7 @@
     $('#pwUser').value = me.username;
     $('#roleDesc').textContent = me.role === 'admin' ? 'You are an admin: you can invite friends and manage accounts under People & invites.' : 'Change your password here.';
     $('#peopleTab').hidden = me.role !== 'admin';
+    $('#updatesTab').hidden = me.role !== 'admin';
     showTab();
   })();
 })();

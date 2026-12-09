@@ -4,7 +4,9 @@
 # so nothing is built on your server.
 #
 #   docker compose up -d          start
-#   docker compose pull && docker compose up -d     update to the latest version
+#
+# Updates: when a new version is out, Layerly offers it to admins with "Update Now".
+# (Or update yourself: docker compose pull && docker compose up -d)
 #
 # Settings can go in a .env file next to this one (see .env.example) or, in Portainer,
 # under "Environment variables". All are optional.
@@ -23,6 +25,8 @@ services:
       # Designs, uploads, accounts and brand kits live here. Back up this folder.
       # In Portainer, use a full path such as /srv/layerly/data (or a named volume).
       - ${LAYERLY_DATA:-./data}:/data
+      # Lets "Update Now" install updates for you. Remove this line to update by redeploying instead.
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       # User/group that owns the data folder on your server (run `id` to find yours).
       # Synology is often 1026:100, Unraid 99:100, most Linux machines 1000:1000.

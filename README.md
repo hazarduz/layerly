@@ -52,6 +52,9 @@ business cards and more in the browser. Everything stays on your own server.
 - Everyone can change their own password. This logs out their other devices
 - Passwords are stored hashed (scrypt). Logins last 30 days. After 10 wrong passwords, logins from that address are paused for 15 minutes. Requests sent from other websites are blocked
 
+**Updates**
+- When a new version is out, admins see what changed since their version, with **Update Now** (one click, with automatic rollback if the new version won't start) and **Update Later**. See [Updates](#updates)
+
 **Optional**
 - Stock photos: set `UNSPLASH_ACCESS_KEY` to search millions of free Unsplash photos from the Photos tab
 
@@ -75,8 +78,8 @@ published automatically by GitHub Actions, so nothing is built on your server.
 **Portainer:** go to *Stacks → Add stack → Web editor*, paste the contents of
 [`docker-compose.yml`](docker-compose.yml), and change the data folder line to a full path on your
 server, for example `/srv/layerly/data:/data`. Add any settings from `.env.example` under
-*Environment variables*, then click *Deploy the stack*. To update, open the stack and choose
-*Update the stack* with *Re-pull image* turned on.
+*Environment variables*, then click *Deploy the stack*. Layerly then offers new versions with
+**Update Now** (see [Updates](#updates)).
 
 **Command line:**
 
@@ -94,7 +97,7 @@ anyone who can reach the page could create it (or set `LAYERLY_ADMIN_USERNAME` a
 Designs, uploads and accounts are kept in `./data` (or the `LAYERLY_DATA` folder you choose).
 Back up that folder.
 
-To update: `docker compose pull && docker compose up -d`
+To update: press **Update Now** when Layerly offers a new version, or run `docker compose pull && docker compose up -d`.
 
 To build the image yourself instead of downloading it, clone the repository and run
 `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
@@ -119,6 +122,46 @@ To build the image yourself instead of downloading it, clone the repository and 
 
 If friends reach it over the internet, put it behind HTTPS (for example Caddy, nginx or a
 Cloudflare Tunnel) and set `TRUST_PROXY=1`. Without HTTPS, passwords travel unencrypted.
+
+### Updates
+
+When an admin opens Layerly, it checks GitHub for a newer release. If there is one, it shows the
+notes for every release since your version, with **Update Later** (asks again the next day) and
+**Update Now**. **Settings → Updates** shows your version and checks on demand.
+
+**Update Now** installs the update for you, as long as the stack shares the Docker socket with
+Layerly (the provided `docker-compose.yml` does):
+
+```yaml
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+```
+
+It starts a short-lived helper container that downloads the new image and recreates Layerly with
+the same name, settings, volumes and networks (so Portainer still sees it as part of your stack).
+If the new version won't start, the previous one is restored. Your designs, uploads and accounts
+are kept.
+
+Sharing the Docker socket gives Layerly control of Docker on that machine (the same access Portainer
+and Watchtower have). Only admins can use **Update Now**, but keep Layerly behind HTTPS if friends
+reach it over the internet. If you'd rather not share the socket, remove that line: **Update Now**
+then shows how to redeploy in Portainer or with `docker compose pull && docker compose up -d`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Where the Docker socket is mounted inside the container |
+| `LAYERLY_CONTAINER` | *(auto)* | Layerly's container name, only needed if you gave it a custom `hostname` |
+| `REGISTRY_USERNAME` / `REGISTRY_TOKEN` | *(empty)* | Only if the image is private: login for the registry |
+| `UPDATE_REPO` | `hazarduz/layerly` | GitHub repository whose Releases are checked |
+
+**Publishing a new version** (for whoever maintains Layerly):
+
+```bash
+node scripts/bump-version.js 0.3.0 "What changed" "Another change"
+```
+
+Then commit and push to the default branch. GitHub Actions builds the image (tagged `:latest` and
+`:0.3.0`) and publishes a `v0.3.0` Release whose notes come from `CHANGELOG.md`.
 
 **Upgrading from a version without accounts:** your existing designs, uploads and brand kit
 move to the admin account when you create it. `LAYERLY_PASSWORD` is no longer used.
