@@ -19,13 +19,14 @@ business cards and more in the browser. Everything stays on your own server.
 - Multi-page designs: add, duplicate, delete and reorder pages (drag the thumbnails)
 - Elements: 20+ shapes, lines (solid, dashed, dotted), 32 icons and gradient blocks
 - Text: 22 bundled Google fonts (self-hosted, no CDN), styles and font combinations, bold, italic, underline and strikethrough (on the whole box or only the selected characters), alignment, letter spacing, line height, case conversion, bullet lists, and 9 effects (shadow, lift, hollow, outline, neon, echo, glitch, background)
-- Images: upload by button, drag and drop or paste. Drag an image from Uploads or Photos onto a corner of the page to fill the whole page with it. Double-click an image (or choose *Adjust crop*) to see the whole image and drag it into place or resize it inside its frame, like Canva. Cropping never deletes the hidden parts Filter presets and adjustments (brightness, contrast, saturation, vibrance, hue, blur, grain, pixelate, B&W, sepia, invert), crop, circle and rounded masks, borders, replace, set as background
+- Images: upload by button, drag and drop or paste. Drag an image from Uploads or Photos onto a corner of the page to fill the whole page with it. Double-click an image (or choose *Adjust crop*) to see the whole image and drag it into place or resize it inside its frame, like Canva. Cropping never deletes the hidden parts. Filter presets and adjustments (brightness, contrast, saturation, vibrance, hue, blur, grain, pixelate, B&W, sepia, invert), crop, circle and rounded masks, borders, replace, set as background
 - Fills: solid colour or linear gradient (two colours plus angle), borders, corner rounding, shadows, transparency
 - Backgrounds: colours, gradients or images
 - Freehand drawing: pencil, marker, highlighter, spray and circle brushes
 - Charts (bar, line, pie, donut) you can edit after adding, and QR codes
 - Brand tab: add your logos and brand text styles in one click, apply brand colours and fonts
 - Upload your own fonts (TTF, OTF, WOFF, WOFF2)
+- Fast with big photo libraries: the Uploads, Background and Brand panels show small previews instead of full-size photos, and your browser keeps uploads, design thumbnails, fonts and scripts, so pages open quickly next time
 - Layers panel: reorder by dragging, show/hide, lock, rename
 - Group and ungroup, align and distribute, flip, bring forward and send back, exact position, size and rotation
 - Undo and redo for each page, copy and paste (also between designs), right-click menu, keyboard shortcuts
@@ -182,7 +183,7 @@ Without Docker, run `node scripts/reset-password.js <username> <new-password>`.
 ## How it works
 
 - **Backend:** `server.js`, a small Express app. Designs are stored as JSON files in `data/designs/`, uploads in `data/uploads/`, accounts in `data/users.json`. There is no database to set up.
-- **Frontend:** plain JavaScript with [Fabric.js](http://fabricjs.com/) 5 for the canvas, jsPDF for PDF export, JSZip for multi-page downloads and qrcode-generator for QR codes. All libraries and fonts are served from your own server.
+- **Frontend:** plain JavaScript with [Fabric.js](http://fabricjs.com/) 5 for the canvas, jsPDF for PDF export, JSZip for multi-page downloads and qrcode-generator for QR codes. All libraries and fonts are served from your own server. Responses are compressed; uploads, previews and versioned scripts are cached by the browser, and PDF/ZIP libraries load only when you download. Upload previews are made by your browser and stored in `data/uploads/thumbs/`.
 
 ```
 server.js            API + static hosting

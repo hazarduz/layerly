@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const compression = require('compression');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -17,8 +18,9 @@ const DESIGNS_DIR = path.join(DATA_DIR, 'designs');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const BRAND_DIR = path.join(DATA_DIR, 'brand');
 const PREFS_DIR = path.join(DATA_DIR, 'prefs');
+const THUMBS_DIR = path.join(UPLOADS_DIR, 'thumbs');
 const LEGACY_BRAND_FILE = path.join(DATA_DIR, 'brand.json');
-for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR, BRAND_DIR, PREFS_DIR]) fs.mkdirSync(d, { recursive: true });
+for (const d of [DATA_DIR, DESIGNS_DIR, UPLOADS_DIR, THUMBS_DIR, BRAND_DIR, PREFS_DIR]) fs.mkdirSync(d, { recursive: true });
 
 // When started as root (e.g. in Docker) with PUID/PGID set, give the data folder to that
 // user and drop root privileges, so a bind-mounted folder is always writable.
@@ -47,6 +49,9 @@ app.disable('x-powered-by');
 // Health check for Docker / uptime monitors (no auth, no data).
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
+// Gzip text responses (scripts, styles, JSON). Images are already compressed and are skipped.
+app.use(compression());
+
 if (TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? parseInt(TRUST_PROXY, 10) : TRUST_PROXY);
 if (process.env.LAYERLY_PASSWORD) {
   console.warn('LAYERLY_PASSWORD is no longer used: Layerly now has user accounts. Remove it from your settings.');
@@ -58,10 +63,33 @@ const designPath = (id) => path.join(DESIGNS_DIR, `${id}.json`);
 const uploadsIndex = path.join(DATA_DIR, 'uploads.json');
 const brandPath = (userId) => path.join(BRAND_DIR, `${userId}.json`);
 const prefsPath = (userId) => path.join(PREFS_DIR, `${userId}.json`);
-const allDesigns = () => fs.readdirSync(DESIGNS_DIR)
-  .filter((f) => f.endsWith('.json'))
-  .map((f) => readJSON(path.join(DESIGNS_DIR, f), null))
-  .filter(Boolean);
+const designFiles = () => fs.readdirSync(DESIGNS_DIR).filter((f) => f.endsWith('.json'));
+const allDesigns = () => designFiles().map((f) => readJSON(path.join(DESIGNS_DIR, f), null)).filter(Boolean);
+
+// Listing designs only needs their names, owners and thumbnails, not every page of every design.
+// Keep that small part in memory and re-read a file only when it has changed on disk.
+const designCache = new Map(); // file -> { mtimeMs, size, meta, thumb: { type, data } | null }
+function cachedDesign(file) {
+  let st;
+  try { st = fs.statSync(path.join(DESIGNS_DIR, file)); } catch { designCache.delete(file); return null; }
+  const hit = designCache.get(file);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+  const d = readJSON(path.join(DESIGNS_DIR, file), null);
+  if (!d) { designCache.delete(file); return null; }
+  const { pages, thumbnail, ...meta } = d;
+  meta.pages = { length: Array.isArray(pages) ? pages.length : 0 };
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(thumbnail || '');
+  meta.hasThumb = !!m;
+  const entry = { mtimeMs: st.mtimeMs, size: st.size, meta, thumb: m ? { type: m[1], data: Buffer.from(m[2], 'base64') } : null };
+  designCache.set(file, entry);
+  return entry;
+}
+function designMetas() {
+  const files = designFiles();
+  const live = new Set(files);
+  for (const f of designCache.keys()) if (!live.has(f)) designCache.delete(f);
+  return files.map(cachedDesign).filter(Boolean).map((e) => e.meta);
+}
 
 // ---------- Accounts ----------
 const auth = createAuth(DATA_DIR);
@@ -82,7 +110,11 @@ auth.setHooks({
   onUserDeleted(user) {
     for (const d of allDesigns()) if (d.ownerId === user.id) fs.rmSync(designPath(d.id), { force: true });
     const index = readJSON(uploadsIndex, []);
-    for (const u of index) if (u.ownerId === user.id) fs.rmSync(path.join(UPLOADS_DIR, path.basename(u.file)), { force: true });
+    for (const u of index) {
+      if (u.ownerId !== user.id) continue;
+      fs.rmSync(path.join(UPLOADS_DIR, path.basename(u.file)), { force: true });
+      if (u.thumb) fs.rmSync(path.join(THUMBS_DIR, path.basename(u.thumb)), { force: true });
+    }
     writeJSON(uploadsIndex, index.filter((u) => u.ownerId !== user.id));
     fs.rmSync(brandPath(user.id), { force: true });
     fs.rmSync(prefsPath(user.id), { force: true });
@@ -92,7 +124,7 @@ auth.setHooks({
   },
   countDesigns() {
     const c = {};
-    for (const d of allDesigns()) c[d.ownerId] = (c[d.ownerId] || 0) + 1;
+    for (const d of designMetas()) c[d.ownerId] = (c[d.ownerId] || 0) + 1;
     return c;
   },
 });
@@ -132,7 +164,8 @@ function loadDesign(req, res, need = 'view') {
 function summary(d, user) {
   const role = accessOf(d, user);
   return {
-    id: d.id, name: d.name, width: d.width, height: d.height, thumbnail: d.thumbnail,
+    id: d.id, name: d.name, width: d.width, height: d.height,
+    thumbnail: (d.hasThumb ?? !!d.thumbnail) ? `/api/designs/${d.id}/thumb?v=${d.updatedAt}` : null,
     updatedAt: d.updatedAt, createdAt: d.createdAt, pageCount: (d.pages || []).length,
     role, owner: { id: d.ownerId, username: userName(d.ownerId) },
     updatedBy: d.updatedBy ? userName(d.updatedBy) : null,
@@ -159,7 +192,7 @@ app.get('/api/users', (req, res) => {
 // ?scope=mine (default) | shared | all
 app.get('/api/designs', (req, res) => {
   const scope = req.query.scope || 'mine';
-  const list = allDesigns()
+  const list = designMetas()
     .filter((d) => {
       const role = accessOf(d, req.user);
       if (scope === 'mine') return role === 'owner';
@@ -196,6 +229,15 @@ app.get('/api/designs/:id', (req, res) => {
   if (!r) return;
   const { shares, ...rest } = r.d;
   res.json({ ...rest, ...summary(r.d, req.user), pages: r.d.pages, customFonts: ownerFonts(r.d.ownerId) });
+});
+
+// The design's preview picture. Its URL changes whenever the design is saved, so browsers keep it.
+app.get('/api/designs/:id/thumb', (req, res) => {
+  if (!isId(req.params.id)) return res.status(400).end();
+  const e = cachedDesign(`${req.params.id}.json`);
+  if (!e || !accessOf(e.meta, req.user)) return res.status(404).end();
+  if (!e.thumb) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable').type(e.thumb.type).send(e.thumb.data);
 });
 
 app.put('/api/designs/:id', (req, res) => {
@@ -313,12 +355,35 @@ app.post('/api/uploads', upload.array('files', 20), (req, res) => {
   res.status(201).json(added);
 });
 
+// A small preview of an uploaded image, made by the browser, so panels of uploads don't have to
+// download every full-size photo. Saved as uploads/thumbs/<id>.<ext>.
+const THUMB_TYPES = { 'image/webp': '.webp', 'image/jpeg': '.jpg', 'image/png': '.png' };
+const isThumbData = (b) => b.length > 12 && (
+  (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8)
+  || (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'));
+const removeThumb = (u) => { if (u.thumb) fs.rmSync(path.join(THUMBS_DIR, path.basename(u.thumb)), { force: true }); };
+app.post('/api/uploads/:id/thumb', express.raw({ type: Object.keys(THUMB_TYPES), limit: '2mb' }), (req, res) => {
+  if (!isId(req.params.id)) return res.status(400).end();
+  const ext = THUMB_TYPES[(req.get('content-type') || '').split(';')[0].trim()];
+  if (!ext || !Buffer.isBuffer(req.body) || !isThumbData(req.body)) return res.status(400).json({ error: 'Send a PNG, JPEG or WebP picture.' });
+  const index = readJSON(uploadsIndex, []);
+  const item = index.find((u) => u.id === req.params.id && u.ownerId === req.user.id && u.kind === 'image');
+  if (!item) return res.status(404).json({ error: 'Not found' });
+  removeThumb(item);
+  const file = `${item.id}${ext}`;
+  fs.writeFileSync(path.join(THUMBS_DIR, file), req.body);
+  item.thumb = `/uploads/thumbs/${file}`;
+  writeJSON(uploadsIndex, index);
+  res.json({ thumb: item.thumb });
+});
+
 app.delete('/api/uploads/:id', (req, res) => {
   if (!isId(req.params.id)) return res.status(400).end();
   const index = readJSON(uploadsIndex, []);
   const item = index.find((u) => u.id === req.params.id && u.ownerId === req.user.id);
   if (!item) return res.status(404).json({ error: 'Not found' });
   fs.rmSync(path.join(UPLOADS_DIR, path.basename(item.file)), { force: true });
+  removeThumb(item);
   writeJSON(uploadsIndex, index.filter((u) => u.id !== item.id));
   res.json({ ok: true });
 });
@@ -357,7 +422,7 @@ function readBrand(userId) {
     logos: (Array.isArray(raw.logos) ? raw.logos : [])
       .map((id) => uploads.find((u) => u.id === id && u.kind === 'image'))
       .filter(Boolean)
-      .map((u) => ({ id: u.id, url: u.url, name: u.name })),
+      .map((u) => ({ id: u.id, url: u.url, thumb: u.thumb, name: u.name })),
     textStyles,
   };
 }
@@ -400,11 +465,17 @@ const bundledFonts = (() => {
 app.get('/api/fonts', (req, res) => res.json(bundledFonts.map(({ family, category, files }) => ({
   family, category, bold: files.includes('700.css'), italic: files.includes('400-italic.css'),
 }))));
+// One stylesheet for every bundled font (instead of dozens of @imports the browser fetches one by one).
+// Browsers still only download a font file when text on the page uses it.
+let fontsCss = null;
 app.get('/fonts.css', (req, res) => {
-  res.type('text/css').set('Cache-Control', 'public, max-age=86400');
-  res.send(bundledFonts.flatMap((f) => f.files.map((file) => `@import url("/fontsource/${f.pkg}/${file}");`)).join('\n'));
+  if (fontsCss === null) {
+    fontsCss = bundledFonts.flatMap((f) => f.files.map((file) => fs.readFileSync(path.join(FONTSOURCE_DIR, f.pkg, file), 'utf8')
+      .replace(/url\(\.\/files\//g, `url(/fontsource/${f.pkg}/files/`))).join('\n');
+  }
+  res.type('text/css').set('Cache-Control', cacheFor(req, 86400)).send(fontsCss);
 });
-app.use('/fontsource', express.static(FONTSOURCE_DIR, { maxAge: '7d' }));
+app.use('/fontsource', express.static(FONTSOURCE_DIR, { maxAge: '30d' }));
 
 // ---------- Stock photos (optional, Unsplash) ----------
 const UNSPLASH_KEY = process.env.UNSPLASH_ACCESS_KEY || '';
@@ -439,20 +510,30 @@ app.post('/api/photos/track', async (req, res) => {
 });
 
 // ---------- Static ----------
+// Uploaded files never change (a new upload gets a new name), so browsers can keep them.
 app.use('/uploads', express.static(UPLOADS_DIR, {
-  setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'"),
+  setHeaders: (res) => res.set({
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  }),
 }));
-app.use('/vendor/fabric.min.js', (req, res) => res.sendFile(require.resolve('fabric/dist/fabric.min.js')));
-app.use('/vendor/jspdf.umd.min.js', (req, res) => res.sendFile(require.resolve('jspdf/dist/jspdf.umd.min.js')));
-app.use('/vendor/jszip.min.js', (req, res) => res.sendFile(require.resolve('jszip/dist/jszip.min.js')));
-app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
+const vendor = (file) => (req, res) => res.set('Cache-Control', cacheFor(req, 86400)).sendFile(require.resolve(file), { cacheControl: false });
+app.get('/vendor/fabric.min.js', vendor('fabric/dist/fabric.min.js'));
+app.get('/vendor/jspdf.umd.min.js', vendor('jspdf/dist/jspdf.umd.min.js'));
+app.get('/vendor/jszip.min.js', vendor('jszip/dist/jszip.min.js'));
+app.get('/vendor/qrcode.js', vendor('qrcode-generator/qrcode.js'));
 // Pages link their own CSS and JS with ?v=<version>, so after an update browsers fetch the new
-// files instead of mixing a new page with old cached styles.
+// files instead of mixing a new page with old cached styles. A file asked for with the current
+// version can be kept for good; anything else is checked with the server each time.
+function cacheFor(req, fallbackSeconds) {
+  if (req.query.v === updater.VERSION) return 'public, max-age=31536000, immutable';
+  return fallbackSeconds ? `public, max-age=${fallbackSeconds}` : 'no-cache';
+}
 const pageCache = {};
 const page = (name) => (req, res) => {
   if (!pageCache[name]) {
     pageCache[name] = fs.readFileSync(path.join(__dirname, 'public', name), 'utf8')
-      .replace(/((?:href|src)="\/(?:css|js)\/[^"?]+)"/g, `$1?v=${updater.VERSION}"`);
+      .replace(/((?:href|src)="\/(?:(?:css|js|vendor)\/[^"?]+|fonts\.css))"/g, `$1?v=${updater.VERSION}"`);
   }
   res.type('html').set('Cache-Control', 'no-cache').send(pageCache[name]);
 };
@@ -495,7 +576,7 @@ app.get(['/index.html', '/editor.html', '/settings.html', '/login.html'], (req, 
 app.use(express.static(path.join(__dirname, 'public'), {
   index: false,
   // Always check for a newer copy (a quick "not modified" when nothing changed).
-  setHeaders: (res, file) => { if (/\.(css|js|html)$/.test(file)) res.set('Cache-Control', 'no-cache'); },
+  setHeaders: (res, file) => { if (/\.(css|js|html)$/.test(file)) res.set('Cache-Control', cacheFor(res.req, 0)); },
 }));
 
 app.use((err, req, res, next) => {

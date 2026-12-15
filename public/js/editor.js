@@ -56,6 +56,23 @@
   const blankPage = () => ({ version: fabric.version, objects: [], background: '#ffffff' });
 
   // ------------------------------------------------------------------ api
+  // Libraries only needed for some downloads load the first time they're used.
+  const ASSET_V = new URL(document.currentScript.src).searchParams.get('v');
+  const scriptLoads = {};
+  function loadScript(src) {
+    if (!scriptLoads[src]) {
+      scriptLoads[src] = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = ASSET_V ? `${src}?v=${ASSET_V}` : src;
+        el.onload = resolve;
+        el.onerror = () => { delete scriptLoads[src]; reject(new Error('could not load a part of Layerly, check your connection')); };
+        document.head.appendChild(el);
+      });
+    }
+    return scriptLoads[src];
+  }
+  const T = window.LayerlyThumbs;
+
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }, ...opts });
     if (r.status === 401) {
@@ -1138,7 +1155,7 @@
         <input type="file" id="uploadInput" multiple accept="image/*,.ttf,.otf,.woff,.woff2" hidden>
         <div style="font-size:11px;margin-top:8px">PNG, JPG, GIF, WebP, SVG · TTF, OTF, WOFF fonts</div></div>
         <h4>Images</h4>
-        ${imgs.length ? `<div class="tiles">${imgs.map((u) => tile(`u-${u.id}`, `<img src="${esc(u.url)}" alt="" loading="lazy">`, u.name, `<span class="x" data-del="${u.id}" title="Delete">×</span>`)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No images yet. You can also paste or drop images straight onto the canvas.</p>'}
+        ${imgs.length ? `<div class="tiles">${imgs.map((u) => tile(`u-${u.id}`, `<img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async">`, u.name, `<span class="x" data-del="${u.id}" title="Delete">×</span>`)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No images yet. You can also paste or drop images straight onto the canvas.</p>'}
         <h4>Fonts</h4>
         ${fnts.length ? fnts.map((u) => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><button class="text-preset" style="margin:0;font-family:'${esc(familyOf(u))}';font-size:18px" data-font="${esc(familyOf(u))}">${esc(familyOf(u))}</button><button class="btn ghost icon" data-del="${u.id}" title="Delete">×</button></div>`).join('') : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload your own fonts and they appear in the font menu.</p>'}`;
       const input = $('#uploadInput');
@@ -1148,6 +1165,7 @@
       dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('over'); };
       dz.ondragleave = () => dz.classList.remove('over');
       dz.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); uploadFiles(e.dataTransfer.files); };
+      backfillThumbs();
     },
     async photos() {
       factories = {};
@@ -1217,13 +1235,14 @@
         <h4>Gradients</h4><div class="tiles">${P.GRADIENTS.map((g, i) => `<button class="tile" data-g="${i}" style="padding:0"><span style="width:100%;height:100%;background:linear-gradient(135deg,${g[0]},${g[1]})"></span></button>`).join('')}</div>
         <h4>Image</h4>
         ${canvas.backgroundImage ? '<button class="btn block danger" id="bgImgRemove" style="margin-bottom:8px">Remove background image</button>' : ''}
-        ${imgs.length ? `<div class="tiles">${imgs.map((u) => `<button class="tile" data-bgimg="${esc(u.url)}" style="padding:0"><img src="${esc(u.url)}" alt="" loading="lazy"></button>`).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload images in the Uploads tab to use them as backgrounds. You can also select an image on the page and choose “Set as background”.</p>'}`;
+        ${imgs.length ? `<div class="tiles">${imgs.map((u) => `<button class="tile" data-bgimg="${esc(u.url)}" style="padding:0"><img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload images in the Uploads tab to use them as backgrounds. You can also select an image on the page and choose “Set as background”.</p>'}`;
       $('#bgSw').onclick = (e) => { const c = e.target.dataset.c; if (c) setBackground(c); };
       $('#bgColor').oninput = (e) => setBackground(e.target.value);
       drawer.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = P.GRADIENTS[+b.dataset.g]; setBackground(bgGradient(g[0], g[1], 135)); }; });
       drawer.querySelectorAll('[data-bgimg]').forEach((b) => { b.onclick = () => setBackgroundImage(b.dataset.bgimg); });
       const rm = $('#bgImgRemove');
       if (rm) rm.onclick = () => { canvas.setBackgroundImage(null, () => { canvas.requestRenderAll(); commit(); DRAWERS.background(); }); };
+      backfillThumbs();
     },
     tools() {
       drawer.innerHTML = `<h3>Charts &amp; QR codes</h3>
@@ -1263,7 +1282,7 @@
         <h4>Text styles</h4>
         ${Object.keys(LABELS).filter((k) => ts[k]).map((k) => `<button class="text-preset" data-f="bs-${k}" draggable="true" style="${styleCss(ts[k])}">${esc(LABELS[k])}</button>`).join('')}
         <h4>Logos</h4>
-        ${(brand.logos || []).length ? `<div class="tiles">${brand.logos.map((l) => tile(`bl-${l.id}`, `<img src="${esc(l.url)}" alt="" loading="lazy" style="object-fit:contain">`, l.name)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No logos yet. Add them in Settings → Brand kit.</p>'}
+        ${(brand.logos || []).length ? `<div class="tiles">${brand.logos.map((l) => tile(`bl-${l.id}`, `<img src="${esc(T.src(l))}" alt="" loading="lazy" decoding="async" style="object-fit:contain">`, l.name)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No logos yet. Add them in Settings → Brand kit.</p>'}
         <h4>Colours</h4>
         <div class="swatches" id="brandColors">${brand.colors.map((c) => `<button class="swatch" style="background:${c}" data-c="${c}" title="${c} — apply to selection"></button>`).join('') || '<span class="hint" style="font-size:12px;color:#6b6f80">No colours yet</span>'}</div>
         <div style="display:flex;gap:8px;margin-top:10px"><input type="color" id="brandColorNew" value="#7c3aed"><button class="btn" id="brandColorAdd">Add colour</button></div>
@@ -1436,6 +1455,11 @@
     }
   });
 
+  // Older uploads get small previews made once, in the background.
+  function backfillThumbs() {
+    T.backfill(uploads, () => { if (activeTab === 'uploads' || activeTab === 'background') renderDrawer(); });
+  }
+
   async function uploadFiles(fileList) {
     const files = [...fileList];
     if (!files.length) return [];
@@ -1447,6 +1471,7 @@
       if (added.length < files.length) toast('Some files were skipped (unsupported type or too large)');
       uploads = [...added, ...uploads];
       for (const u of added.filter((x) => x.kind === 'font')) await registerUploadedFont(u);
+      await T.forUploads(added, files);
       if (activeTab === 'uploads' || activeTab === 'background') renderDrawer();
       setStatus(dirty ? 'Unsaved changes' : 'All changes saved');
       return added;
@@ -1983,6 +2008,7 @@
         return;
       }
       if (fmt === 'pdf') {
+        await loadScript('/vendor/jspdf.umd.min.js');
         const { jsPDF } = window.jspdf;
         const pdf = new jsPDF({ orientation: W > H ? 'l' : 'p', unit: 'px', format: [W, H], hotfixes: ['px_scaling'], compress: true });
         for (let n = 0; n < idx.length; n++) {
@@ -2010,6 +2036,7 @@
       }
       if (files.length === 1) download(URL.createObjectURL(files[0].blob), files[0].name.replace(/-1\./, '.'));
       else {
+        await loadScript('/vendor/jszip.min.js');
         const zip = new window.JSZip();
         files.forEach((f) => zip.file(f.name, f.blob));
         download(URL.createObjectURL(await zip.generateAsync({ type: 'blob' })), `${base}.zip`);

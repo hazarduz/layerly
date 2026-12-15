@@ -16,7 +16,9 @@
     [...files].forEach((f) => fd.append('files', f));
     const r = await fetch('/api/uploads', { method: 'POST', body: fd });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Upload failed');
-    return r.json();
+    const added = await r.json();
+    await window.LayerlyThumbs.forUploads(added, files);
+    return added;
   }
   const msg = (el, text, ok) => { el.textContent = text; el.className = `msg ${ok ? 'ok' : 'err'}`; };
   const flash = (el, text) => { msg(el, text, true); clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 2500); };
@@ -210,7 +212,7 @@
 
   function renderLogos() {
     $('#logoGrid').innerHTML = brand.logos.length
-      ? brand.logos.map((l) => `<div class="logo-item"><div class="logo-img" style="background-image:url('${esc(l.url)}')"></div>
+      ? brand.logos.map((l) => `<div class="logo-item"><div class="logo-img" style="background-image:url('${esc(window.LayerlyThumbs.src(l))}')"></div>
           <div class="logo-name" title="${esc(l.name)}">${esc(l.name)}</div><button class="btn ghost icon danger" data-rm="${l.id}" title="Remove from brand kit">×</button></div>`).join('')
       : '<p class="empty-note">No logos yet.</p>';
   }

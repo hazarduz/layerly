@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.4.1] - 2026-12-15
+
+- Layerly is much faster with lots of uploaded photos. The Uploads, Background and Brand panels now show small previews instead of downloading every full-size photo (in our test with 40 photos the Uploads panel went from about 13 seconds and 82 MB to about 1 second and under 1 MB). Previews for photos you uploaded earlier are made automatically the first time you open those panels.
+- The home page and editor open faster: your list of designs is a fraction of the size, and your browser now keeps uploads, design thumbnails, fonts and scripts instead of downloading them again on every visit.
+
 ## [0.4.0] - 2026-12-09
 
 - New **Download Now** button in the editor: one click saves your design with the default settings (WEBP at original size, all pages; PNG in Safari), however you last set the download options.
