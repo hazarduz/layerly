@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub Release notes. When an admin opens Layerly,
 it shows every section between the version they're running and the latest.
 
+## [0.4.2] - 2026-12-15
+
+- The Uploads and Background panels now show your 15 most recent images, so they open instantly even with a big library. Press **Show 15 more** or **Show all** to see older ones.
+
 ## [0.4.1] - 2026-12-15
 
 - Layerly is much faster with lots of uploaded photos. The Uploads, Background and Brand panels now show small previews instead of downloading every full-size photo (in our test with 40 photos the Uploads panel went from about 13 seconds and 82 MB to about 1 second and under 1 MB). Previews for photos you uploaded earlier are made automatically the first time you open those panels.

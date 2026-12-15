@@ -1147,7 +1147,8 @@
     },
     uploads() {
       factories = {};
-      const imgs = uploads.filter((u) => u.kind === 'image');
+      const allImgs = uploads.filter((u) => u.kind === 'image');
+      const imgs = allImgs.slice(0, imagesShown);
       const fnts = uploads.filter((u) => u.kind === 'font');
       imgs.forEach((u) => { factories[`u-${u.id}`] = () => makeImage(u.url, { name: u.name }); });
       drawer.innerHTML = `<h3>Uploads</h3>
@@ -1155,7 +1156,7 @@
         <input type="file" id="uploadInput" multiple accept="image/*,.ttf,.otf,.woff,.woff2" hidden>
         <div style="font-size:11px;margin-top:8px">PNG, JPG, GIF, WebP, SVG · TTF, OTF, WOFF fonts</div></div>
         <h4>Images</h4>
-        ${imgs.length ? `<div class="tiles">${imgs.map((u) => tile(`u-${u.id}`, `<img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async">`, u.name, `<span class="x" data-del="${u.id}" title="Delete">×</span>`)).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">No images yet. You can also paste or drop images straight onto the canvas.</p>'}
+        ${imgs.length ? `<div class="tiles">${imgs.map((u) => tile(`u-${u.id}`, `<img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async">`, u.name, `<span class="x" data-del="${u.id}" title="Delete">×</span>`)).join('')}</div>${moreImagesBtn(allImgs)}` : '<p class="hint" style="color:#6b6f80;font-size:13px">No images yet. You can also paste or drop images straight onto the canvas.</p>'}
         <h4>Fonts</h4>
         ${fnts.length ? fnts.map((u) => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><button class="text-preset" style="margin:0;font-family:'${esc(familyOf(u))}';font-size:18px" data-font="${esc(familyOf(u))}">${esc(familyOf(u))}</button><button class="btn ghost icon" data-del="${u.id}" title="Delete">×</button></div>`).join('') : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload your own fonts and they appear in the font menu.</p>'}`;
       const input = $('#uploadInput');
@@ -1228,14 +1229,15 @@
     },
     background() {
       const solid = ['#ffffff', '#f8fafc', '#f5f5f4', '#fef3c7', '#fce7f3', '#ede9fe', '#dbeafe', '#dcfce7', '#111827', '#1e293b', '#7c3aed', '#06b6d4', '#f97316', '#ef4444', '#22c55e', '#eab308'];
-      const imgs = uploads.filter((u) => u.kind === 'image');
+      const allImgs = uploads.filter((u) => u.kind === 'image');
+      const imgs = allImgs.slice(0, imagesShown);
       drawer.innerHTML = `<h3>Background</h3>
         <h4>Colour</h4><div class="swatches" id="bgSw">${[...brand.colors, ...solid].map((c) => `<button class="swatch" style="background:${c}" data-c="${c}" title="${c}"></button>`).join('')}
         <input type="color" id="bgColor" value="${toHex(canvas.backgroundColor)}" title="Custom colour"></div>
         <h4>Gradients</h4><div class="tiles">${P.GRADIENTS.map((g, i) => `<button class="tile" data-g="${i}" style="padding:0"><span style="width:100%;height:100%;background:linear-gradient(135deg,${g[0]},${g[1]})"></span></button>`).join('')}</div>
         <h4>Image</h4>
         ${canvas.backgroundImage ? '<button class="btn block danger" id="bgImgRemove" style="margin-bottom:8px">Remove background image</button>' : ''}
-        ${imgs.length ? `<div class="tiles">${imgs.map((u) => `<button class="tile" data-bgimg="${esc(u.url)}" style="padding:0"><img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload images in the Uploads tab to use them as backgrounds. You can also select an image on the page and choose “Set as background”.</p>'}`;
+        ${imgs.length ? `<div class="tiles">${imgs.map((u) => `<button class="tile" data-bgimg="${esc(u.url)}" style="padding:0"><img src="${esc(T.src(u))}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>${moreImagesBtn(allImgs)}` : '<p class="hint" style="color:#6b6f80;font-size:13px">Upload images in the Uploads tab to use them as backgrounds. You can also select an image on the page and choose “Set as background”.</p>'}`;
       $('#bgSw').onclick = (e) => { const c = e.target.dataset.c; if (c) setBackground(c); };
       $('#bgColor').oninput = (e) => setBackground(e.target.value);
       drawer.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = P.GRADIENTS[+b.dataset.g]; setBackground(bgGradient(g[0], g[1], 135)); }; });
@@ -1456,8 +1458,28 @@
   });
 
   // Older uploads get small previews made once, in the background.
+  // Only the most recent images show at first, so the panels open quickly with a big library.
+  const IMAGES_STEP = 15;
+  let imagesShown = IMAGES_STEP;
+  function moreImagesBtn(all) {
+    const hidden = all.length - imagesShown;
+    if (hidden <= 0) return '';
+    return `<div class="more-images"><button class="btn block" data-more-images>Show ${Math.min(hidden, IMAGES_STEP)} more</button>
+      ${hidden > IMAGES_STEP ? `<button class="btn ghost block" data-all-images>Show all ${all.length} images</button>` : ''}</div>`;
+  }
+  drawer.addEventListener('click', (e) => {
+    const more = e.target.closest('[data-more-images], [data-all-images]');
+    if (!more) return;
+    const top = drawer.scrollTop;
+    imagesShown = more.hasAttribute('data-all-images') ? Infinity : imagesShown + IMAGES_STEP;
+    renderDrawer();
+    drawer.scrollTop = top;
+  });
+
+  // Uploads without a preview get one made once, in the background (only those on show).
   function backfillThumbs() {
-    T.backfill(uploads, () => { if (activeTab === 'uploads' || activeTab === 'background') renderDrawer(); });
+    const shown = uploads.filter((u) => u.kind === 'image').slice(0, imagesShown);
+    T.backfill(shown, () => { if (activeTab === 'uploads' || activeTab === 'background') renderDrawer(); });
   }
 
   async function uploadFiles(fileList) {

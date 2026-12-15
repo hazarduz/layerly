@@ -168,6 +168,7 @@ body.editor { display: grid; grid-template-rows: 54px 1fr; height: 100vh; overfl
 .drawer h4 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
 .drawer .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .drawer .tiles.two { grid-template-columns: repeat(2, 1fr); }
+.drawer .more-images { display: grid; gap: 6px; margin-top: 10px; }
 .tile {
   aspect-ratio: 1; border: 1px solid var(--border); border-radius: 8px; background: #fafbfd; display: grid; place-items: center; padding: 8px; position: relative; overflow: hidden;
 }

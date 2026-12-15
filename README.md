@@ -26,7 +26,7 @@ business cards and more in the browser. Everything stays on your own server.
 - Charts (bar, line, pie, donut) you can edit after adding, and QR codes
 - Brand tab: add your logos and brand text styles in one click, apply brand colours and fonts
 - Upload your own fonts (TTF, OTF, WOFF, WOFF2)
-- Fast with big photo libraries: the Uploads, Background and Brand panels show small previews instead of full-size photos, and your browser keeps uploads, design thumbnails, fonts and scripts, so pages open quickly next time
+- Fast with big photo libraries: the Uploads and Background panels show your 15 most recent images (with **Show more** and **Show all**), all panels show small previews instead of full-size photos, and your browser keeps uploads, design thumbnails, fonts and scripts, so pages open quickly next time
 - Layers panel: reorder by dragging, show/hide, lock, rename
 - Group and ungroup, align and distribute, flip, bring forward and send back, exact position, size and rotation
 - Undo and redo for each page, copy and paste (also between designs), right-click menu, keyboard shortcuts
